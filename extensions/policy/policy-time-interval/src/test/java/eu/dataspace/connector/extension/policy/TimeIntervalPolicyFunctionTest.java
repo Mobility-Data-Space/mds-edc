@@ -4,6 +4,7 @@ import org.eclipse.edc.participant.spi.ParticipantAgent;
 import org.eclipse.edc.participant.spi.ParticipantAgentPolicyContext;
 import org.eclipse.edc.policy.engine.spi.PolicyContextImpl;
 import org.eclipse.edc.policy.model.Operator;
+import org.eclipse.edc.policy.model.Permission;
 import org.eclipse.edc.policy.model.Rule;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtensionContext;
@@ -11,77 +12,110 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.ArgumentsProvider;
 import org.junit.jupiter.params.provider.ArgumentsSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
-import java.time.OffsetDateTime;
+import java.time.Instant;
+import java.util.List;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import static java.time.temporal.ChronoUnit.MILLIS;
 import static java.util.Collections.emptyMap;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.eclipse.edc.junit.assertions.AbstractResultAssert.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class TimeIntervalPolicyFunctionTest {
 
-    private final Supplier<OffsetDateTime> currentDateProvider = mock();
+    private final Supplier<Instant> clock = mock();
     private final TestPolicyContext context = new TestPolicyContext();
+    private final Permission permission = Permission.Builder.newInstance().build();
     private final TimeIntervalPolicyFunction<Rule, ParticipantAgentPolicyContext> function =
-            new TimeIntervalPolicyFunction<>(currentDateProvider);
+            new TimeIntervalPolicyFunction<>(clock);
 
     @ParameterizedTest
     @ArgumentsSource(ValidConditions.class)
-    void shouldSucceed_whenConditionIsMet(OffsetDateTime now, Operator operator, OffsetDateTime policyTime) {
-        when(currentDateProvider.get()).thenReturn(now);
+    void shouldSucceed_whenConditionIsMet(Instant now, Operator operator, Instant policyTime) {
+        when(clock.get()).thenReturn(now);
 
-        var result = function.evaluate(operator, policyTime.toString(), null, context);
+        var result = function.evaluate(operator, policyTime.toString(), permission, context);
 
         assertThat(result).isTrue();
+        assertThat(context.hasProblems()).isFalse();
     }
 
     @ParameterizedTest
     @ArgumentsSource(InvalidConditions.class)
-    void shouldFail_whenConditionIsUnmet(OffsetDateTime now, Operator operator, OffsetDateTime policyTime) {
-        when(currentDateProvider.get()).thenReturn(now);
+    void shouldFail_whenConditionIsUnmet(Instant now, Operator operator, Instant policyTime) {
+        when(clock.get()).thenReturn(now);
 
-        var result = function.evaluate(operator, policyTime.toString(), null, context);
+        var result = function.evaluate(operator, policyTime.toString(), permission, context);
 
         assertThat(result).isFalse();
+        assertThat(context.getProblems()).anyMatch(it -> it.contains("does not satisfy"));
     }
 
     @Test
-    void shouldParseSimpleDate() {
-        when(currentDateProvider.get()).thenReturn(OffsetDateTime.now());
+    void shouldCompareInstants_whenOffsetsDiffer() {
+        when(clock.get()).thenReturn(Instant.parse("2027-01-01T00:00:00Z"));
 
-        var result = function.evaluate(Operator.GT, "2025-07-20T12:34:56Z", null, context);
-
-        assertThat(result).isTrue();
+        assertThat(function.evaluate(Operator.EQ, "2027-01-01T01:00:00+01:00", permission, context)).isTrue();
+        assertThat(function.evaluate(Operator.LT, "2027-01-01T00:30:00-01:00", permission, context)).isTrue();
     }
 
     @Test
-    void shouldFailWhenRightValueIsNotDate() {
-        var result = function.evaluate(Operator.EQ, "any", null, context);
+    void shouldFail_whenRightValueIsNotAnInstant() {
+        var result = function.evaluate(Operator.EQ, "any", permission, context);
 
         assertThat(result).isFalse();
-        assertThat(context.hasProblems()).isTrue();
-        assertThat(context.getProblems()).anyMatch(it -> it.contains("Failed to parse right value of constraint to date."));
+        assertThat(context.getProblems()).anyMatch(it -> it.contains("Right operand must be one RFC 3339 instant"));
     }
 
     @Test
-    void shouldFailWhenOperatorNotSupported() {
-        var result = function.evaluate(Operator.IN, OffsetDateTime.now().toString(), null, context);
+    void shouldFail_whenRightValueHasNoOffset() {
+        var result = function.evaluate(Operator.LT, "2027-01-01T00:00:00", permission, context);
 
         assertThat(result).isFalse();
-        assertThat(context.hasProblems()).isTrue();
-        assertThat(context.getProblems()).anyMatch(it -> it.contains("Operator 'IN' not supported"));
+        assertThat(context.getProblems()).anyMatch(it -> it.contains("Right operand must be one RFC 3339 instant"));
+    }
+
+    @Test
+    void shouldFail_whenRightValueIsNotAString() {
+        var result = function.evaluate(Operator.LT, List.of("2027-01-01T00:00:00Z"), permission, context);
+
+        assertThat(result).isFalse();
+        assertThat(context.getProblems()).anyMatch(it -> it.contains("Right operand must be one RFC 3339 instant"));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Operator.class, names = {"EQ", "NEQ", "LT", "LEQ", "GT", "GEQ"}, mode = EnumSource.Mode.EXCLUDE)
+    void shouldFail_whenOperatorIsNotSupported(Operator operator) {
+        var result = function.evaluate(operator, Instant.now().toString(), permission, context);
+
+        assertThat(result).isFalse();
+        assertThat(context.getProblems()).anyMatch(it -> it.contains("Unsupported operator"));
+    }
+
+    @Test
+    void validate_shouldSucceed_whenConstraintFollowsProfile() {
+        assertThat(function.validate(Operator.LT, "2027-01-01T00:00:00Z", permission)).isSucceeded();
+        assertThat(function.validate(Operator.GEQ, "2027-01-01T00:00:00.123+02:00", permission)).isSucceeded();
+    }
+
+    @Test
+    void validate_shouldFail_whenConstraintDoesNotFollowProfile() {
+        assertThat(function.validate(Operator.IS_ANY_OF, "2027-01-01T00:00:00Z", permission)).isFailed();
+        assertThat(function.validate(Operator.LT, "2027-01-01", permission)).isFailed();
+        assertThat(function.validate(Operator.LT, 1798761600, permission)).isFailed();
     }
 
     private static class ValidConditions implements ArgumentsProvider {
 
         @Override
         public Stream<? extends Arguments> provideArguments(ExtensionContext extensionContext) {
-            var now = OffsetDateTime.now();
+            var now = Instant.now();
             return Stream.of(
                     arguments(now, Operator.EQ, now),
                     arguments(now, Operator.NEQ, now.plus(1, MILLIS)),
@@ -99,7 +133,7 @@ class TimeIntervalPolicyFunctionTest {
 
         @Override
         public Stream<? extends Arguments> provideArguments(ExtensionContext extensionContext) {
-            var now = OffsetDateTime.now();
+            var now = Instant.now();
             return Stream.of(
                     arguments(now, Operator.EQ, now.plus(1, MILLIS)),
                     arguments(now, Operator.NEQ, now),

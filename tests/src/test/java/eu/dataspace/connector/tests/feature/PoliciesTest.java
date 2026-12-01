@@ -52,6 +52,7 @@ public class PoliciesTest {
     private static final String MDS_MEMBERSHIP = "https://w3id.org/mobility-dataspace/2026/1/policy/Membership";
     private static final String MDS_PARTICIPANT_ID = "https://w3id.org/mobility-dataspace/2026/1/policy/ParticipantId";
     private static final String MDS_GROUP = "https://w3id.org/mobility-dataspace/2026/1/policy/Group";
+    private static final String MDS_EVALUATION_TIME = "https://w3id.org/mobility-dataspace/2026/1/policy/EvaluationTime";
     private static final String MDS_MANUAL_APPROVAL = "https://w3id.org/mobility-dataspace/2026/1/policy/ManualApproval";
 
     private static final MdsParticipant RUNTIME = MdsParticipant.Builder.newInstance()
@@ -111,24 +112,66 @@ public class PoliciesTest {
     }
 
     @ParameterizedTest
-    @ArgumentsSource(TimeIntervalContexts.class)
-    void timeInterval_shouldEvaluatePolicy(ParticipantAgentPolicyContext policyContext) {
+    @ArgumentsSource(ParticipantAgentPolicyContexts.class)
+    void legacyPolicyEvaluationTime_shouldEvaluatePolicy(ParticipantAgentPolicyContext policyContext) {
         var policyEngine = RUNTIME_EXTENSION.getService(PolicyEngine.class);
-        var policy = Policy.Builder.newInstance()
-                .permission(Permission.Builder.newInstance()
-                        .action(Action.Builder.newInstance().type(ODRL_USE_ACTION_ATTRIBUTE).build())
-                        .constraint(AtomicConstraint.Builder.newInstance()
-                                .leftExpression(new LiteralExpression(EDC_NAMESPACE + "POLICY_EVALUATION_TIME"))
-                                .operator(Operator.LT)
-                                .rightExpression(new LiteralExpression(OffsetDateTime.now().minusDays(1).toString()))
-                                .build())
-                        .build()
-                )
+
+        assertThat(policyEngine.evaluate(evaluationTimePolicy(EDC_NAMESPACE + "POLICY_EVALUATION_TIME", OffsetDateTime.now().minusDays(1).toString()), policyContext)).isFailed();
+        assertThat(policyEngine.evaluate(evaluationTimePolicy(EDC_NAMESPACE + "POLICY_EVALUATION_TIME", OffsetDateTime.now().plusDays(1).toString()), policyContext)).isSucceeded();
+    }
+
+    @ParameterizedTest
+    @ArgumentsSource(ParticipantAgentPolicyContexts.class)
+    void evaluationTime_shouldEvaluatePolicy(ParticipantAgentPolicyContext policyContext) {
+        var policyEngine = RUNTIME_EXTENSION.getService(PolicyEngine.class);
+
+        assertThat(policyEngine.evaluate(evaluationTimePolicy(MDS_EVALUATION_TIME, Instant.now().minusSeconds(86400).toString()), policyContext)).isFailed();
+        assertThat(policyEngine.evaluate(evaluationTimePolicy(MDS_EVALUATION_TIME, Instant.now().plusSeconds(86400).toString()), policyContext)).isSucceeded();
+    }
+
+    @Test
+    void evaluationTime_shouldValidatePolicy() {
+        var policyEngine = RUNTIME_EXTENSION.getService(PolicyEngine.class);
+
+        assertThat(policyEngine.validate(evaluationTimePolicy(MDS_EVALUATION_TIME, "2027-01-01T00:00:00Z"))).isSucceeded();
+        assertThat(policyEngine.validate(evaluationTimePolicy(MDS_EVALUATION_TIME, "not-an-instant"))).isFailed();
+    }
+
+    @Test
+    void evaluationTime_shouldExpandLeftOperandWithMdsPolicyContext() {
+        var policyDefinition = Json.createObjectBuilder()
+                .add("@context", Json.createArrayBuilder()
+                        .add("https://w3id.org/edc/connector/management/v2")
+                        .add("https://w3id.org/mobility-dataspace/connector/management/v1")
+                        .add("https://w3id.org/mobility-dataspace/2026/1/policy/context.jsonld"))
+                .add("@type", "PolicyDefinition")
+                .add("@id", "mds-evaluation-time")
+                .add("policy", Json.createObjectBuilder()
+                        .add("@type", "Set")
+                        .add("permission", Json.createArrayBuilder().add(Json.createObjectBuilder()
+                                .add("action", "use")
+                                .add("constraint", Json.createArrayBuilder().add(Json.createObjectBuilder()
+                                        .add("leftOperand", "EvaluationTime")
+                                        .add("operator", "lt")
+                                        .add("rightOperand", "2999-01-01T00:00:00Z"))))))
                 .build();
 
-        var evaluated = policyEngine.evaluate(policy, policyContext);
+        RUNTIME.baseManagementRequest()
+                .contentType(JSON)
+                .body(policyDefinition.toString())
+                .post("/policydefinitions")
+                .then()
+                .log().ifValidationFails()
+                .statusCode(200);
 
-        assertThat(evaluated).isFailed();
+        var stored = RUNTIME_EXTENSION.getService(PolicyDefinitionService.class).findById(RUNTIME.getId(), "mds-evaluation-time");
+        assertThat(stored).isNotNull();
+        var constraint = (AtomicConstraint) stored.getPolicy().getPermissions().get(0).getConstraints().get(0);
+        assertThat(constraint.getLeftExpression()).isEqualTo(new LiteralExpression(MDS_EVALUATION_TIME));
+
+        var policyEngine = RUNTIME_EXTENSION.getService(PolicyEngine.class);
+        var agent = new ParticipantAgent("did:web:consumer", emptyMap(), emptyMap());
+        assertThat(policyEngine.evaluate(stored.getPolicy(), new CatalogPolicyContext(agent))).isSucceeded();
     }
 
     @ParameterizedTest
@@ -339,6 +382,20 @@ public class PoliciesTest {
                 .build();
     }
 
+    private Policy evaluationTimePolicy(String leftOperand, String rightOperand) {
+        return Policy.Builder.newInstance()
+                .permission(Permission.Builder.newInstance()
+                        .action(Action.Builder.newInstance().type(ODRL_USE_ACTION_ATTRIBUTE).build())
+                        .constraint(AtomicConstraint.Builder.newInstance()
+                                .leftExpression(new LiteralExpression(leftOperand))
+                                .operator(Operator.LT)
+                                .rightExpression(new LiteralExpression(rightOperand))
+                                .build())
+                        .build()
+                )
+                .build();
+    }
+
     private ParticipantAgent groupMember(String groups) {
         var groupMembershipCredential = VerifiableCredential.Builder.newInstance()
                 .contexts(List.of("https://www.w3.org/ns/credentials/v2", "https://w3id.org/mobility-dataspace/2026/1/credentials/context.jsonld"))
@@ -396,7 +453,7 @@ public class PoliciesTest {
         }
     }
 
-    private static class TimeIntervalContexts implements ArgumentsProvider {
+    private static class ParticipantAgentPolicyContexts implements ArgumentsProvider {
 
         @Override
         public Stream<? extends Arguments> provideArguments(ExtensionContext context) {

@@ -185,6 +185,50 @@ Content-Type: application/json
 The constraint is evaluated on catalog requests, contract negotiations and transfer processes, so counterparties
 outside the groups don't see the offer in the catalog.
 
+### EvaluationTime
+
+Defined by the [MDS ODRL Profile](https://w3id.org/mobility-dataspace/2026/1/policy/) as
+`https://w3id.org/mobility-dataspace/2026/1/policy/EvaluationTime`: the instant at which the policy is evaluated,
+read from the evaluating connector's clock.
+
+| Operators                                | Right operand                                                    |
+|------------------------------------------|------------------------------------------------------------------|
+| `eq`, `neq`, `lt`, `lteq`, `gt`, `gteq` | one [RFC 3339](https://www.rfc-editor.org/rfc/rfc3339) instant: a string with date, time and offset, e.g. `2027-01-01T00:00:00Z` |
+
+Any other operator or right operand (e.g. a date without time or offset) fails the evaluation, and the policy
+definition validation. Instants are compared on the timeline, so `2027-01-01T01:00:00+01:00` equals `2027-01-01T00:00:00Z`.
+
+Add the MDS policy context to use the short `EvaluationTime` name, e.g. to make an offer available until the end of 2026:
+
+```http
+POST /v4/policydefinitions
+Content-Type: application/json
+
+{
+  "@context": [
+    "https://w3id.org/edc/connector/management/v2",
+    "https://w3id.org/mobility-dataspace/connector/management/v1",
+    "https://w3id.org/mobility-dataspace/2026/1/policy/context.jsonld"
+  ],
+  "@type": "PolicyDefinition",
+  "@id": "available-until-2027",
+  "policy": {
+    "@type": "Set",
+    "permission": [{
+      "action": "use",
+      "constraint": [{
+        "leftOperand": "EvaluationTime",
+        "operator": "lt",
+        "rightOperand": "2027-01-01T00:00:00Z"
+      }]
+    }]
+  }
+}
+```
+
+The constraint is evaluated on catalog requests, contract negotiations and transfer processes.
+It replaces the deprecated [POLICY_EVALUATION_TIME](#policy_evaluation_time).
+
 ### ManualApproval
 
 Defined by the [MDS ODRL Profile](https://w3id.org/mobility-dataspace/2026/1/policy/) as
@@ -243,6 +287,8 @@ If the `odrl:eq` operator is used, the evaluation will pass if the claim equals 
 If the `odrl:isPartOf` operator is used, the evaluation will pass if the claim is contained in the `rightOperand`.
 
 ### POLICY_EVALUATION_TIME
+
+> **Deprecated**: use [EvaluationTime](#evaluationtime) instead. `POLICY_EVALUATION_TIME` keeps working and is evaluated the same way (on permissions only), but it will be removed.
 
 The `rightOperand` needs to be a `String` containing a date and time formatted in [ISO 8601](https://en.wikipedia.org/wiki/ISO_8601), e.g.:
 
