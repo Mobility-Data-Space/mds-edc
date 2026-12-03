@@ -2,7 +2,6 @@ package eu.dataspace.connector.tests.feature;
 
 import eu.dataspace.connector.tests.MdsParticipant;
 import eu.dataspace.connector.tests.MdsParticipantFactory;
-import eu.dataspace.connector.tests.SeedVault;
 import eu.dataspace.connector.tests.Wallet;
 import eu.dataspace.connector.tests.extensions.IssuerExtension;
 import eu.dataspace.connector.tests.extensions.ObserverServerExtension;
@@ -53,8 +52,8 @@ public class ObserverTest {
         @RegisterExtension
         @Order(3)
         private static final MdsParticipant OBSERVER = MdsParticipantFactory.hashicorpVault("observer", VAULT_EXTENSION, DAPS_EXTENSION, POSTGRES_EXTENSION)
-                .registerServiceExtension(SeedVault.fromMap(i ->
-                        Map.of("observer-api-key", OBSERVER_SERVER.getApiKey())));
+                .bootSecrets(() ->
+                        Map.of("observer-api-key", OBSERVER_SERVER.getApiKey()));
 
         private static final MdsParticipant PROVIDER = MdsParticipantFactory.hashicorpVault("provider", VAULT_EXTENSION, DAPS_EXTENSION, POSTGRES_EXTENSION);
 
@@ -95,8 +94,8 @@ public class ObserverTest {
         @RegisterExtension
         @Order(3)
         private static final MdsParticipant OBSERVER = MdsParticipantFactory.hashicorpVaultDcp("observer", VAULT_EXTENSION, POSTGRES_EXTENSION, IDENTITY_HUB, ISSUER.did())
-                .registerServiceExtension(SeedVault.fromMap(i ->
-                        Map.of("observer-api-key", OBSERVER_SERVER.getApiKey())));
+                .bootSecrets(() ->
+                        Map.of("observer-api-key", OBSERVER_SERVER.getApiKey()));
 
         private static final MdsParticipant PROVIDER = MdsParticipantFactory.hashicorpVaultDcp("provider", VAULT_EXTENSION, POSTGRES_EXTENSION, IDENTITY_HUB, ISSUER.did());
 

@@ -15,7 +15,6 @@ import eu.dataspace.connector.tests.extensions.VaultExtension;
 import eu.dataspace.connector.tests.tags.DapsTest;
 import eu.dataspace.connector.tests.tags.DcpTest;
 import jakarta.json.JsonObject;
-import org.eclipse.edc.spi.security.Vault;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Order;
@@ -142,7 +141,7 @@ public class AzureBlobStorageTransferTest {
                     .getBlobClient(sourceObject)
                     .upload(BinaryData.fromString(data));
 
-            provider.getService(Vault.class).storeSecret("azuriteCredentialsProvider", PROVIDER_AZURITE_ACCOUNT.key());
+            provider.storeSecret("azuriteCredentialsProvider", PROVIDER_AZURITE_ACCOUNT.key());
 
             Map<String, Object> dataAddressProperties = Map.of(
                     EDC_NAMESPACE + "type", "AzureStorage",
@@ -159,7 +158,7 @@ public class AzureBlobStorageTransferTest {
             var destinationContainerClient = azurite.getClient(CONSUMER_AZURITE_ACCOUNT)
                     .createBlobContainer(destinationContainer);
 
-            consumer.getService(Vault.class).storeSecret("azuriteCredentialsConsumer", generateSasToken(destinationContainerClient).toString());
+            consumer.storeSecret("azuriteCredentialsConsumer", generateSasToken(destinationContainerClient).toString());
 
             var destination = createObjectBuilder()
                     .add(EDC_NAMESPACE + "type", "AzureStorage")

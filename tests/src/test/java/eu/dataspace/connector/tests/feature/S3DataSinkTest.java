@@ -13,7 +13,6 @@ import eu.dataspace.connector.tests.extensions.VaultExtension;
 import eu.dataspace.connector.tests.tags.DapsTest;
 import eu.dataspace.connector.tests.tags.DcpTest;
 import jakarta.json.Json;
-import org.eclipse.edc.spi.security.Vault;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Order;
@@ -137,7 +136,7 @@ public class S3DataSinkTest {
 
             var userAccessKey = consumerS3.createBucket(bucketName);
 
-        consumer.getService(Vault.class).storeSecret("s3credentials", Json.createObjectBuilder()
+        consumer.storeSecret("s3credentials", Json.createObjectBuilder()
                 .add("edctype", "dataspaceconnector:secrettoken")
                 .add("accessKeyId", userAccessKey.accessKeyId())
                 .add("secretAccessKey", userAccessKey.secretAccessKey())

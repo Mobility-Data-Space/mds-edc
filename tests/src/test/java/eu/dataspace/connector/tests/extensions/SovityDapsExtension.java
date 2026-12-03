@@ -1,8 +1,6 @@
 package eu.dataspace.connector.tests.extensions;
 
 import eu.dataspace.connector.tests.Crypto;
-import eu.dataspace.connector.tests.SeedVault;
-import org.eclipse.edc.spi.system.SystemExtension;
 import org.eclipse.edc.spi.system.configuration.Config;
 import org.eclipse.edc.spi.system.configuration.ConfigFactory;
 import org.jetbrains.annotations.NotNull;
@@ -105,10 +103,6 @@ public class SovityDapsExtension implements BeforeAllCallback, AfterAllCallback 
         );
 
         return ConfigFactory.fromMap(settings);
-    }
-
-    public SystemExtension seedDapsKeyPair() {
-        return SeedVault.fromMap(context -> dapsKeyPair(context.getConfig().getString("edc.participant.id")));
     }
 
     public Map<String, String> dapsKeyPair(String participantId) {

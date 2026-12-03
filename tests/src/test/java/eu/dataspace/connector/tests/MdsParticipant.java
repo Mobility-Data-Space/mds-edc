@@ -12,8 +12,8 @@ import org.eclipse.edc.connector.controlplane.test.system.utils.Participant;
 import org.eclipse.edc.junit.extensions.EmbeddedRuntime;
 import org.eclipse.edc.junit.utils.LazySupplier;
 import org.eclipse.edc.spi.EdcException;
+import org.eclipse.edc.spi.security.Vault;
 import org.eclipse.edc.spi.system.ServiceExtension;
-import org.eclipse.edc.spi.system.SystemExtension;
 import org.eclipse.edc.spi.system.configuration.Config;
 import org.eclipse.edc.spi.system.configuration.ConfigFactory;
 import org.eclipse.edc.util.io.Ports;
@@ -25,7 +25,10 @@ import org.junit.jupiter.api.extension.ExtensionContext;
 
 import java.io.ByteArrayInputStream;
 import java.net.URI;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -33,6 +36,7 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingDeque;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -60,6 +64,10 @@ public class MdsParticipant extends Participant implements BeforeAllCallback, Af
     private EmbeddedRuntime runtime;
     private final BlockingQueue<JsonObject> events = new LinkedBlockingDeque<>();
     private boolean eventReceiverEnabled = true;
+    private BiConsumer<String, String> externalVault;
+    private final List<Supplier<Map<String, String>>> bootSecrets = new ArrayList<>(List.of(
+            new LazySupplier<>(MdsParticipant::generateTransferProxyKeys)
+    ));
 
     protected MdsParticipant() {
 
@@ -68,6 +76,9 @@ public class MdsParticipant extends Participant implements BeforeAllCallback, Af
     @Override
     public void beforeAll(ExtensionContext context) {
         if (runtime != null) {
+            if (externalVault != null) {
+                allBootSecrets().forEach(externalVault);
+            }
             runtime.boot(false);
             if (eventReceiverEnabled) {
                 eventReceiver = new WireMockServer(options().port(eventReceiverPort.get()));
@@ -153,13 +164,41 @@ public class MdsParticipant extends Participant implements BeforeAllCallback, Af
         return runtime;
     }
 
+    /**
+     * Seed the boot secrets from within the runtime: only for runtimes whose vault cannot be reached from outside
+     * (e.g. in-memory).
+     */
     public ServiceExtension seedVaultKeys() {
+        return SeedVault.fromMap(c -> allBootSecrets());
+    }
+
+    /**
+     * Store a secret in the participant's vault: through the external vault when configured, so that it works
+     * whatever the runtime is, otherwise through the runtime's own vault.
+     */
+    public void storeSecret(String key, String value) {
+        if (externalVault != null) {
+            externalVault.accept(key, value);
+        } else {
+            runtime.getService(Vault.class).storeSecret(key, value);
+        }
+    }
+
+    private Map<String, String> allBootSecrets() {
+        var secrets = new HashMap<String, String>();
+        bootSecrets.forEach(supplier -> secrets.putAll(supplier.get()));
+        return secrets;
+    }
+
+    /**
+     * The keys referenced by the "edc.transfer.proxy.token.*" settings, needed by every participant.
+     */
+    private static Map<String, String> generateTransferProxyKeys() {
         var keyPair = Crypto.generateKeyPair();
-        var map = Map.of(
+        return Map.of(
                 "private-key-alias", Crypto.encode(keyPair.getPrivate()),
                 "public-key-alias", Crypto.encode(keyPair.getPublic())
         );
-        return SeedVault.fromMap(c -> map);
     }
 
     public String createOffer(Map<String, Object> dataAddressProperties) {
@@ -626,10 +665,6 @@ public class MdsParticipant extends Participant implements BeforeAllCallback, Af
                 .build();
     }
 
-    public <T> T getService(Class<T> clazz) {
-        return runtime.getService(clazz);
-    }
-
     public JsonObject waitForEvent(String eventType) {
         try {
             do {
@@ -652,8 +687,12 @@ public class MdsParticipant extends Participant implements BeforeAllCallback, Af
         return this;
     }
 
-    public <T extends SystemExtension> MdsParticipant registerServiceExtension(ServiceExtension extension) {
-        runtime.registerSystemExtension(ServiceExtension.class, extension);
+    /**
+     * Secrets the runtime needs at boot: stored in the external vault before boot, as an operator would provision
+     * them, or seeded from within the runtime by {@link #seedVaultKeys()}.
+     */
+    public MdsParticipant bootSecrets(Supplier<Map<String, String>> secrets) {
+        bootSecrets.add(secrets);
         return this;
     }
 
@@ -676,6 +715,20 @@ public class MdsParticipant extends Participant implements BeforeAllCallback, Af
 
         public Builder runtime(Function<MdsParticipant, EmbeddedRuntime> runtimeSupplier) {
             participant.runtime = runtimeSupplier.apply(participant);
+            return this;
+        }
+
+        /**
+         * The vault the runtime is configured with, reachable from outside the runtime: the boot secrets get stored
+         * there before boot.
+         */
+        public Builder externalVault(BiConsumer<String, String> externalVault) {
+            participant.externalVault = externalVault;
+            return this;
+        }
+
+        public Builder bootSecrets(Supplier<Map<String, String>> secrets) {
+            participant.bootSecrets(secrets);
             return this;
         }
 
