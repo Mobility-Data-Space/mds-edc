@@ -15,30 +15,34 @@ Related issue: [#702](https://github.com/Mobility-Data-Space/mds-edc/issues/702)
 Only the policy functions bound to the [MDS ODRL Profile](https://w3id.org/mobility-dataspace/2026/1/policy/) operands
 that rely on DCP are in scope. The DAPS ones stay as they are, since DAPS is being phased out.
 
-| Left operand                                               | Current implementation                  | In scope |
-|------------------------------------------------------------|-----------------------------------------|----------|
-| `https://w3id.org/mobility-dataspace/2026/1/policy/Membership`     | `MembershipPolicyFunction`              | yes      |
-| `https://w3id.org/mobility-dataspace/2026/1/policy/ParticipantId`  | `ParticipantIdPolicyFunction`           | yes      |
-| `https://w3id.org/mobility-dataspace/2026/1/policy/Group`          | `GroupPolicyFunction`                   | yes      |
-| `https://w3id.org/mobility-dataspace/2026/1/policy/EvaluationTime` | `TimeIntervalPolicyFunction`            | yes      |
-| `https://w3id.org/mobility-dataspace/2026/1/policy/ManualApproval` | `ManualApprovalPolicyFunction`          | no, it does not depend on the identity protocol and its `validate` step is part of the feature |
-| `https://w3id.org/edc/v0.0.1/ns/REFERRING_CONNECTOR`               | `ReferringConnectorPolicyFunction`      | no, DAPS |
-| `https://w3id.org/edc/v0.0.1/ns/POLICY_EVALUATION_TIME`            | `TimeIntervalPolicyFunction`            | no, DAPS, deprecated |
+| Left operand                                                       | Current implementation             | In scope |
+|--------------------------------------------------------------------|------------------------------------|----------|
+| `https://w3id.org/mobility-dataspace/2026/1/policy/Membership`     | `MembershipPolicyFunction`         | yes      |
+| `https://w3id.org/mobility-dataspace/2026/1/policy/ParticipantId`  | `ParticipantIdPolicyFunction`      | yes      |
+| `https://w3id.org/mobility-dataspace/2026/1/policy/Group`          | `GroupPolicyFunction`              | yes      |
+| `https://w3id.org/mobility-dataspace/2026/1/policy/EvaluationTime` | `TimeIntervalPolicyFunction`       | yes      |
+| `https://w3id.org/mobility-dataspace/2026/1/policy/ManualApproval` | `ManualApprovalPolicyFunction`     | no, it does not depend on the identity protocol and its `validate` step is part of the feature |
+| `https://w3id.org/edc/v0.0.1/ns/REFERRING_CONNECTOR`               | `ReferringConnectorPolicyFunction` | no, DAPS |
+| `https://w3id.org/edc/v0.0.1/ns/POLICY_EVALUATION_TIME`            | `TimeIntervalPolicyFunction`       | no, DAPS, deprecated |
 
 ## CEL Support in EDC
 
-CEL support is part of the EDC Connector since `1.0.0-RC5`, so it is available in the version used by MDS
+CEL support is part of the EDC Connector since `1.0.0-RC5`, so it is already available in the version used by MDS
 (`1.0.0-RC8`). It is marked as experimental and is **not** included in the default BOMs
 (`controlplane-base-bom`, `controlplane-dcp-bom`): modules have to be added explicitly
 (see the upstream decision record `docs/developer/decision-records/2026-01-27-adopt-cel-expressions`).
 
 | Module                     | Purpose                                                                                       |
 |----------------------------|-----------------------------------------------------------------------------------------------|
-| `cel-core`                 | `CelExpression` entity, in-memory store, CEL engine (`dev.cel:cel:0.11.1`), policy engine binding |
+| `cel-core`                 | `CelExpression` entity, in-memory store, CEL engine, policy engine binding                    |
 | `decentralized-claims-cel` | Maps the DCP `vc` claim into CEL-friendly maps, adds VC helper functions                      |
 | `cel-store-sql`            | PostgreSQL store for expressions                                                              |
 | `cel-api-v5`               | `/v5/celexpressions` Management API (create, query, update, delete, test)                     |
 | `partner-cel`              | Partner lookups (not needed here)                                                             |
+
+### EDC version
+
+This document is based on current Connector's main branch, that will be available for mds-edc in the next release (likely a RC9)
 
 ### Expression model
 
@@ -74,38 +78,61 @@ expression per group of operators (e.g. `ParticipantId` positive and negative op
 | `this.rightOperand`          | the right operand, a string or a list                                         |
 | `now`                        | evaluation instant (CEL `timestamp`)                                          |
 | `ctx.agent.id`               | counterparty identity                                                         |
-| `ctx.agent.claims`           | counterparty claims; with `decentralized-claims-cel`, `vc` is a list of credential maps (`type`, `@context`, `credentialSubject`, `issuer`, `issuanceDate`, `expirationDate`) |
+| `ctx.agent.claims`           | counterparty claims; with `decentralized-claims-cel`, `vc` is a list of credential maps (`type`, `@context`, `credentialSubject`, `issuer`, and `issuanceDate`, `expirationDate` when present) |
 | `ctx.agreement`              | the agreement (transfer process and policy monitor scopes)                    |
 | `ctx.asset`, `ctx.contractDefinition` | the asset and contract definition (contract negotiation scopes)      |
 
+### Functions available to expressions
+
+On top of the standard CEL functions and macros (`exists`, `all`, `filter`, `map`, `in`, `timestamp()`, ...):
+
+| Library                                    | Functions                                                                  |
+|--------------------------------------------|----------------------------------------------------------------------------|
+| `bindings` (after `1.0.0-RC8`)             | `cel.bind(name, value, expression)`: names a value inside an expression    |
+| `strings` (after `1.0.0-RC8`)              | `split`, `join`, `replace`, `trim`, `lowerAscii`, `upperAscii`, `substring`, `indexOf`, `lastIndexOf`, `charAt`, `reverse`, `format`, `strings.quote` |
+| `sets` (after `1.0.0-RC8`)                 | `sets.contains`, `sets.intersects`, `sets.equivalent`                      |
+| `decentralized-claims-cel`                 | VC helpers, e.g. `withType`, `withContext`, `withIssuer`, `valid()`, `hasCredential`, `hasClaim`, `claim` |
+
+CEL has no way to define new functions in an expression: additional functions can only be registered in Java
+through the `CelFunctionRegistry`, and they can't reuse the names of the extension libraries.
+
 ## Mapping of the MDS Policy Functions
 
-All the expressions below were evaluated with `dev.cel:cel:0.11.1`, configured as in EDC (standard macros, no
-extensions), against cases that mirror the unit tests of the current Java functions. They only use the standard CEL
-macros, so they don't depend on the `decentralized-claims-cel` helper functions.
+All the expressions below were evaluated with `dev.cel:cel:0.15.0`, configured as the EDC CEL engine on `main`
+(standard macros, `strings`, `bindings` and `sets` libraries), against cases that mirror the unit tests of the
+current Java functions. They don't use the `decentralized-claims-cel` helper functions, so they can be checked with
+cel-java alone.
 
 All of them are bound to the `catalog`, `contract.negotiation` and `transfer.process` scopes, as the Java functions are.
 
-For readability, the following fragments are shown by name. CEL has no way to define functions or variables, so they
-have to be written out in full in each expression (see [Appendix](#appendix-full-expressions)):
+### Recognizing MDS credentials
 
-- `IS_MDS(c, T)`: the credential `c` is an MDS credential of type `T`, so typed with the full IRI, or with the short
-  type and the MDS credentials context, exactly like `MdsCredentials`:
-  ```
-  c.type.exists(t, t == 'https://w3id.org/mobility-dataspace/2026/1/credentials/T'
-      || (t == 'T' && c['@context'].exists(x, x == 'https://w3id.org/mobility-dataspace/2026/1/credentials/context.jsonld')))
-  ```
-- `RO`: the right operand as a list:
-  ```
-  (type(this.rightOperand) == list ? this.rightOperand : [this.rightOperand])
-  ```
-- `VALID_RO`: the right operand is one or more non-empty strings without `,`, the validation done by the Java functions:
-  ```
-  RO.size() > 0 && RO.all(x, type(x) == string && x != '' && !x.contains(','))
-  ```
+`IS_MDS(c, T)` checks that the credential `c` is an MDS credential of type `T`: typed with the full IRI, or with the
+short type and the MDS credentials context, exactly like `MdsCredentials` does:
 
-The `'vc' in ctx.agent.claims` guard makes the expression evaluate to `false` when no credentials are presented,
-instead of failing with an evaluation error.
+```
+c.type.exists(t, t == 'https://w3id.org/mobility-dataspace/2026/1/credentials/T'
+    || (t == 'T' && c['@context'].exists(x, x == 'https://w3id.org/mobility-dataspace/2026/1/credentials/context.jsonld')))
+```
+
+Since CEL can't define functions, this fragment is written out in full in each expression
+(see [Appendix A](#appendix-a-full-expressions)).
+
+### Common structure
+
+The `ParticipantId` and `Group` expressions share the same structure: they bind the right operand as a list (`ro`)
+and the MDS credentials of the counterparty (`members`), then validate the right operand as the Java functions do
+(one or more non-empty strings without `,`):
+
+```
+cel.bind(ro, type(this.rightOperand) == list ? this.rightOperand : [this.rightOperand],
+cel.bind(members, 'vc' in ctx.agent.claims ? ctx.agent.claims.vc.filter(c, IS_MDS(c, T)) : [],
+  ro.size() > 0 && ro.all(x, type(x) == string && x != '' && !x.contains(','))
+  && BODY))
+```
+
+Only `T` and `BODY` change between them. The `'vc' in ctx.agent.claims` check makes the expression evaluate to
+`false` when no credentials are presented, instead of failing with an evaluation error.
 
 ### Membership
 
@@ -119,51 +146,42 @@ this.rightOperand == 'active'
 
 ### ParticipantId
 
-Operators: `EQ`, `IS_ANY_OF`
+`T` is `MembershipCredential`.
+
+Operators `EQ`, `IS_ANY_OF`, `BODY`:
 
 ```
-VALID_RO
-  && 'vc' in ctx.agent.claims
-  && ctx.agent.claims.vc.exists(c, IS_MDS(c, MembershipCredential)
-       && c.credentialSubject.exists(s, 'id' in s && s.id in RO))
+members.exists(c, c.credentialSubject.exists(s, 'id' in s && s.id in ro))
 ```
 
-Operators: `NEQ`, `IS_NONE_OF`
+Operators `NEQ`, `IS_NONE_OF`, `BODY`:
 
 ```
-VALID_RO
-  && 'vc' in ctx.agent.claims
-  && ctx.agent.claims.vc.exists(c, IS_MDS(c, MembershipCredential) && c.credentialSubject.exists(s, 'id' in s))
-  && !ctx.agent.claims.vc.exists(c, IS_MDS(c, MembershipCredential)
-       && c.credentialSubject.exists(s, 'id' in s && s.id in RO))
+members.exists(c, c.credentialSubject.exists(s, 'id' in s))
+  && !members.exists(c, c.credentialSubject.exists(s, 'id' in s && s.id in ro))
 ```
 
 ### Group
 
-The `groups` claim is a comma-separated string, either under the `groups` key or under its full IRI. CEL standard
-library has no `split()`, so values are matched with the delimiters around them, to avoid substring matches
-(`flee` must not match `fleet`). `GROUPS(s)` is the concatenation of the two keys:
+`T` is `GroupMembershipCredential`. The `groups` claim is a comma-separated string, either under the `groups` key or
+under its full IRI, so it is split and bound as `groups`:
 
 ```
-(('groups' in s ? s.groups : '') + ',' + ('https://w3id.org/mobility-dataspace/2026/1/credentials/groups' in s ? s['https://w3id.org/mobility-dataspace/2026/1/credentials/groups'] : ''))
+cel.bind(groups, ('groups' in s ? s.groups.split(',') : [])
+    + ('https://w3id.org/mobility-dataspace/2026/1/credentials/groups' in s ? s['https://w3id.org/mobility-dataspace/2026/1/credentials/groups'].split(',') : []),
+  ...)
 ```
 
-Operators: `EQ`, `IS_ANY_OF`
+Operators `EQ`, `IS_ANY_OF`, `BODY`:
 
 ```
-VALID_RO
-  && 'vc' in ctx.agent.claims
-  && ctx.agent.claims.vc.exists(c, IS_MDS(c, GroupMembershipCredential)
-       && c.credentialSubject.exists(s, RO.exists(x, (',' + GROUPS(s) + ',').contains(',' + x + ','))))
+members.exists(c, c.credentialSubject.exists(s, cel.bind(groups, ..., sets.intersects(groups, ro))))
 ```
 
-Operators: `IS_ALL_OF`
+Operators `IS_ALL_OF`, `BODY`:
 
 ```
-VALID_RO
-  && 'vc' in ctx.agent.claims
-  && ctx.agent.claims.vc.exists(c, IS_MDS(c, GroupMembershipCredential)
-       && c.credentialSubject.exists(s, RO.all(x, (',' + GROUPS(s) + ',').contains(',' + x + ','))))
+members.exists(c, c.credentialSubject.exists(s, cel.bind(groups, ..., sets.contains(groups, ro))))
 ```
 
 Difference: the Java function merges the groups of all the subjects of a credential before checking `isAllOf`, the
@@ -174,15 +192,29 @@ expression checks each subject. MDS credentials have a single subject, so the re
 Operators: `EQ`, `NEQ`, `LT`, `LEQ`, `GT`, `GEQ`
 
 ```
-this.operator == 'EQ' ? now == timestamp(this.rightOperand) :
-this.operator == 'NEQ' ? now != timestamp(this.rightOperand) :
-this.operator == 'LT' ? now < timestamp(this.rightOperand) :
-this.operator == 'LEQ' ? now <= timestamp(this.rightOperand) :
-this.operator == 'GT' ? now > timestamp(this.rightOperand) :
-now >= timestamp(this.rightOperand)
+cel.bind(t, timestamp(this.rightOperand),
+  this.operator == 'EQ' ? now == t :
+  this.operator == 'NEQ' ? now != t :
+  this.operator == 'LT' ? now < t :
+  this.operator == 'LEQ' ? now <= t :
+  this.operator == 'GT' ? now > t :
+  now >= t)
 ```
 
 `timestamp()` parses RFC 3339 instants, offsets included, as the Java function does.
+
+### Using the VC helper functions
+
+The `decentralized-claims-cel` helpers could replace `IS_MDS`, e.g. for the membership credentials:
+
+```
+ctx.agent.claims.vc.withType('https://w3id.org/mobility-dataspace/2026/1/credentials/MembershipCredential')
+  + ctx.agent.claims.vc.withType('MembershipCredential').withContext('https://w3id.org/mobility-dataspace/2026/1/credentials/context.jsonld')
+```
+
+They also offer `valid()`, which checks the credential validity period. That is redundant with the DCP verification,
+which already rejects expired credentials. The expressions in this document stick to standard CEL so they can be
+tested without an EDC runtime.
 
 ## Integration in MDS
 
@@ -232,61 +264,96 @@ acceptance criteria for the replacement.
 |---|---|---|
 | Changing semantics | code change and release | data change (seeded: still a release) |
 | Readability | one class per operand, plus extension wiring | one expression per operand and operator group |
-| Reuse | shared Java code (`MdsCredentials`) | none: fragments are copied in each expression |
+| Reuse | shared Java code (`MdsCredentials`) | `cel.bind` within an expression; across expressions fragments are copied |
 | Right operand validation at policy creation | possible (`validate`, e.g. `EvaluationTime` rejects an invalid instant) | operator only: an invalid right operand fails at evaluation time |
 | Failure reasons | detailed, e.g. `Counterparty groups [...] do not satisfy 'isAnyOf' [...]` | none when the expression evaluates to `false`, the evaluation error otherwise |
 | Testing | unit tests | `/v5/celexpressions/test` endpoint, or unit tests evaluating the expressions |
 
-The main costs are the loss of detailed failure reasons, which are useful when a negotiation fails, and the
-verbosity caused by the lack of variables and string functions in the CEL environment.
-
-The verbosity could be reduced by enabling some of the extension libraries shipped with cel-java
-(`bindings` for `cel.bind`, `strings` for `split()`, `sets`) in the EDC CEL engine. That would require a change
-upstream.
+The main cost is the loss of detailed failure reasons, which are useful when a negotiation fails. With the extension
+libraries the expressions are reasonably compact; the remaining duplication is the MDS credential check, which is
+repeated in every expression.
 
 ## Proposed Next Steps
 
 1. proof of concept on the DCP launchers: add the CEL modules, seed the expressions above, remove the corresponding
-   Java registrations, run `PoliciesTest` against it
+   Java registrations, run `PoliciesTest` against it. It can start on `1.0.0-RC8` with the expressions of
+   [Appendix B](#appendix-b-expressions-for-100-rc8), and switch to [Appendix A](#appendix-a-full-expressions) with
+   the next EDC release
 2. decide between seeded and runtime-managed expressions
 3. decide whether the loss of failure reasons is acceptable, or whether it should be addressed upstream (e.g. letting
    an expression report a reason)
 
-## Appendix: Full Expressions
+## Appendix A: Full Expressions
 
-The expressions with all the fragments expanded, as they would be stored.
+The expressions with all the fragments expanded, as they would be stored. They require an EDC release that includes the `strings`, `bindings` and `sets` extension libraries.
 
-### Membership (`EQ`)
+#### Membership (`EQ`)
 
 ```
 this.rightOperand == 'active' && 'vc' in ctx.agent.claims && ctx.agent.claims.vc.exists(c, c.type.exists(t, t == 'https://w3id.org/mobility-dataspace/2026/1/credentials/MembershipCredential' || (t == 'MembershipCredential' && c['@context'].exists(x, x == 'https://w3id.org/mobility-dataspace/2026/1/credentials/context.jsonld'))))
 ```
 
-### ParticipantId (`EQ`, `IS_ANY_OF`)
+#### ParticipantId (`EQ`, `IS_ANY_OF`)
+
+```
+cel.bind(ro, type(this.rightOperand) == list ? this.rightOperand : [this.rightOperand], cel.bind(members, 'vc' in ctx.agent.claims ? ctx.agent.claims.vc.filter(c, c.type.exists(t, t == 'https://w3id.org/mobility-dataspace/2026/1/credentials/MembershipCredential' || (t == 'MembershipCredential' && c['@context'].exists(x, x == 'https://w3id.org/mobility-dataspace/2026/1/credentials/context.jsonld')))) : [], ro.size() > 0 && ro.all(x, type(x) == string && x != '' && !x.contains(',')) && members.exists(c, c.credentialSubject.exists(s, 'id' in s && s.id in ro))))
+```
+
+#### ParticipantId (`NEQ`, `IS_NONE_OF`)
+
+```
+cel.bind(ro, type(this.rightOperand) == list ? this.rightOperand : [this.rightOperand], cel.bind(members, 'vc' in ctx.agent.claims ? ctx.agent.claims.vc.filter(c, c.type.exists(t, t == 'https://w3id.org/mobility-dataspace/2026/1/credentials/MembershipCredential' || (t == 'MembershipCredential' && c['@context'].exists(x, x == 'https://w3id.org/mobility-dataspace/2026/1/credentials/context.jsonld')))) : [], ro.size() > 0 && ro.all(x, type(x) == string && x != '' && !x.contains(',')) && members.exists(c, c.credentialSubject.exists(s, 'id' in s)) && !members.exists(c, c.credentialSubject.exists(s, 'id' in s && s.id in ro))))
+```
+
+#### Group (`EQ`, `IS_ANY_OF`)
+
+```
+cel.bind(ro, type(this.rightOperand) == list ? this.rightOperand : [this.rightOperand], cel.bind(members, 'vc' in ctx.agent.claims ? ctx.agent.claims.vc.filter(c, c.type.exists(t, t == 'https://w3id.org/mobility-dataspace/2026/1/credentials/GroupMembershipCredential' || (t == 'GroupMembershipCredential' && c['@context'].exists(x, x == 'https://w3id.org/mobility-dataspace/2026/1/credentials/context.jsonld')))) : [], ro.size() > 0 && ro.all(x, type(x) == string && x != '' && !x.contains(',')) && members.exists(c, c.credentialSubject.exists(s, cel.bind(groups, ('groups' in s ? s.groups.split(',') : []) + ('https://w3id.org/mobility-dataspace/2026/1/credentials/groups' in s ? s['https://w3id.org/mobility-dataspace/2026/1/credentials/groups'].split(',') : []), sets.intersects(groups, ro))))))
+```
+
+#### Group (`IS_ALL_OF`)
+
+```
+cel.bind(ro, type(this.rightOperand) == list ? this.rightOperand : [this.rightOperand], cel.bind(members, 'vc' in ctx.agent.claims ? ctx.agent.claims.vc.filter(c, c.type.exists(t, t == 'https://w3id.org/mobility-dataspace/2026/1/credentials/GroupMembershipCredential' || (t == 'GroupMembershipCredential' && c['@context'].exists(x, x == 'https://w3id.org/mobility-dataspace/2026/1/credentials/context.jsonld')))) : [], ro.size() > 0 && ro.all(x, type(x) == string && x != '' && !x.contains(',')) && members.exists(c, c.credentialSubject.exists(s, cel.bind(groups, ('groups' in s ? s.groups.split(',') : []) + ('https://w3id.org/mobility-dataspace/2026/1/credentials/groups' in s ? s['https://w3id.org/mobility-dataspace/2026/1/credentials/groups'].split(',') : []), sets.contains(groups, ro))))))
+```
+
+#### EvaluationTime (`EQ`, `NEQ`, `LT`, `LEQ`, `GT`, `GEQ`)
+
+```
+cel.bind(t, timestamp(this.rightOperand), this.operator == 'EQ' ? now == t : this.operator == 'NEQ' ? now != t : this.operator == 'LT' ? now < t : this.operator == 'LEQ' ? now <= t : this.operator == 'GT' ? now > t : now >= t)
+```
+
+#### Membership (`EQ`)
+
+```
+this.rightOperand == 'active' && 'vc' in ctx.agent.claims && ctx.agent.claims.vc.exists(c, c.type.exists(t, t == 'https://w3id.org/mobility-dataspace/2026/1/credentials/MembershipCredential' || (t == 'MembershipCredential' && c['@context'].exists(x, x == 'https://w3id.org/mobility-dataspace/2026/1/credentials/context.jsonld'))))
+```
+
+#### ParticipantId (`EQ`, `IS_ANY_OF`)
 
 ```
 (type(this.rightOperand) == list ? this.rightOperand : [this.rightOperand]).size() > 0 && (type(this.rightOperand) == list ? this.rightOperand : [this.rightOperand]).all(x, type(x) == string && x != '' && !x.contains(',')) && 'vc' in ctx.agent.claims && ctx.agent.claims.vc.exists(c, c.type.exists(t, t == 'https://w3id.org/mobility-dataspace/2026/1/credentials/MembershipCredential' || (t == 'MembershipCredential' && c['@context'].exists(x, x == 'https://w3id.org/mobility-dataspace/2026/1/credentials/context.jsonld'))) && c.credentialSubject.exists(s, 'id' in s && s.id in (type(this.rightOperand) == list ? this.rightOperand : [this.rightOperand])))
 ```
 
-### ParticipantId (`NEQ`, `IS_NONE_OF`)
+#### ParticipantId (`NEQ`, `IS_NONE_OF`)
 
 ```
 (type(this.rightOperand) == list ? this.rightOperand : [this.rightOperand]).size() > 0 && (type(this.rightOperand) == list ? this.rightOperand : [this.rightOperand]).all(x, type(x) == string && x != '' && !x.contains(',')) && 'vc' in ctx.agent.claims && ctx.agent.claims.vc.exists(c, c.type.exists(t, t == 'https://w3id.org/mobility-dataspace/2026/1/credentials/MembershipCredential' || (t == 'MembershipCredential' && c['@context'].exists(x, x == 'https://w3id.org/mobility-dataspace/2026/1/credentials/context.jsonld'))) && c.credentialSubject.exists(s, 'id' in s)) && !ctx.agent.claims.vc.exists(c, c.type.exists(t, t == 'https://w3id.org/mobility-dataspace/2026/1/credentials/MembershipCredential' || (t == 'MembershipCredential' && c['@context'].exists(x, x == 'https://w3id.org/mobility-dataspace/2026/1/credentials/context.jsonld'))) && c.credentialSubject.exists(s, 'id' in s && s.id in (type(this.rightOperand) == list ? this.rightOperand : [this.rightOperand])))
 ```
 
-### Group (`EQ`, `IS_ANY_OF`)
+#### Group (`EQ`, `IS_ANY_OF`)
 
 ```
 (type(this.rightOperand) == list ? this.rightOperand : [this.rightOperand]).size() > 0 && (type(this.rightOperand) == list ? this.rightOperand : [this.rightOperand]).all(x, type(x) == string && x != '' && !x.contains(',')) && 'vc' in ctx.agent.claims && ctx.agent.claims.vc.exists(c, c.type.exists(t, t == 'https://w3id.org/mobility-dataspace/2026/1/credentials/GroupMembershipCredential' || (t == 'GroupMembershipCredential' && c['@context'].exists(x, x == 'https://w3id.org/mobility-dataspace/2026/1/credentials/context.jsonld'))) && c.credentialSubject.exists(s, (type(this.rightOperand) == list ? this.rightOperand : [this.rightOperand]).exists(x, (',' + (('groups' in s ? s.groups : '') + ',' + ('https://w3id.org/mobility-dataspace/2026/1/credentials/groups' in s ? s['https://w3id.org/mobility-dataspace/2026/1/credentials/groups'] : '')) + ',').contains(',' + x + ','))))
 ```
 
-### Group (`IS_ALL_OF`)
+#### Group (`IS_ALL_OF`)
 
 ```
 (type(this.rightOperand) == list ? this.rightOperand : [this.rightOperand]).size() > 0 && (type(this.rightOperand) == list ? this.rightOperand : [this.rightOperand]).all(x, type(x) == string && x != '' && !x.contains(',')) && 'vc' in ctx.agent.claims && ctx.agent.claims.vc.exists(c, c.type.exists(t, t == 'https://w3id.org/mobility-dataspace/2026/1/credentials/GroupMembershipCredential' || (t == 'GroupMembershipCredential' && c['@context'].exists(x, x == 'https://w3id.org/mobility-dataspace/2026/1/credentials/context.jsonld'))) && c.credentialSubject.exists(s, (type(this.rightOperand) == list ? this.rightOperand : [this.rightOperand]).all(x, (',' + (('groups' in s ? s.groups : '') + ',' + ('https://w3id.org/mobility-dataspace/2026/1/credentials/groups' in s ? s['https://w3id.org/mobility-dataspace/2026/1/credentials/groups'] : '')) + ',').contains(',' + x + ','))))
 ```
 
-### EvaluationTime (`EQ`, `NEQ`, `LT`, `LEQ`, `GT`, `GEQ`)
+#### EvaluationTime (`EQ`, `NEQ`, `LT`, `LEQ`, `GT`, `GEQ`)
 
 ```
 this.operator == 'EQ' ? now == timestamp(this.rightOperand) : this.operator == 'NEQ' ? now != timestamp(this.rightOperand) : this.operator == 'LT' ? now < timestamp(this.rightOperand) : this.operator == 'LEQ' ? now <= timestamp(this.rightOperand) : this.operator == 'GT' ? now > timestamp(this.rightOperand) : now >= timestamp(this.rightOperand)
