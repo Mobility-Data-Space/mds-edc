@@ -43,3 +43,9 @@ dependencies {
 tasks.test {
     inputs.file(rootProject.file("docs/usage/mds_features/mds_vocabulary_semantics.md"))
 }
+
+tasks.named("slowTests") {
+    // the distributions the docker images are built from
+    listOf("connector-inmemory", "connector-inmemory-dcp", "connector-vault-postgresql", "connector-vault-postgresql-dcp", "wallet")
+        .forEach { dependsOn(":launchers:$it:distTar") }
+}

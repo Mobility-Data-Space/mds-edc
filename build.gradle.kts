@@ -52,6 +52,14 @@ allprojects {
         }
     }
 
+    dependencies.components.all {
+        // netty modules must share the same version: the AWS SDK still pulls netty-codec 4.1, whose classes shadow the
+        // ones moved to netty-codec-base 4.2 (e.g. DefaultHeaders), breaking the Azure SDK at runtime
+        if (id.group == "io.netty" && id.version.startsWith("4.")) {
+            belongsTo("io.netty:netty-virtual-platform:${id.version}")
+        }
+    }
+
     dependencyLocking {
         lockAllConfigurations()
         lockMode = LockMode.LENIENT

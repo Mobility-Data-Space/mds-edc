@@ -7,6 +7,7 @@ import eu.dataspace.connector.tests.extensions.PostgresqlExtension;
 import eu.dataspace.connector.tests.extensions.SovityDapsExtension;
 import eu.dataspace.connector.tests.extensions.VaultExtension;
 import eu.dataspace.connector.tests.tags.DapsTest;
+import eu.dataspace.connector.tests.tags.DockerTest;
 import org.eclipse.edc.util.io.Ports;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Order;
@@ -26,9 +27,7 @@ import static org.eclipse.edc.spi.constants.CoreConstants.EDC_NAMESPACE;
 
 class DataFlowManagementApiTest {
 
-    @DapsTest
-    @Nested
-    class Daps extends Tests {
+    abstract class DapsSetup extends Tests {
 
         @RegisterExtension
         @Order(0)
@@ -50,9 +49,19 @@ class DataFlowManagementApiTest {
         @Order(3)
         private static final MdsParticipant CONSUMER = MdsParticipantFactory.hashicorpVault("consumer", VAULT_EXTENSION, DAPS_EXTENSION, POSTGRES_EXTENSION);
 
-        protected Daps() {
+        protected DapsSetup() {
             super(PROVIDER, CONSUMER);
         }
+    }
+
+    @DapsTest
+    @Nested
+    class Daps extends DapsSetup {
+    }
+
+    @DockerTest
+    @Nested
+    class DapsDocker extends DapsSetup {
     }
 
     abstract static class Tests {

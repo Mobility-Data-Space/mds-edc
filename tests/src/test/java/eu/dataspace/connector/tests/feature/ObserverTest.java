@@ -8,8 +8,10 @@ import eu.dataspace.connector.tests.extensions.ObserverServerExtension;
 import eu.dataspace.connector.tests.extensions.PostgresqlExtension;
 import eu.dataspace.connector.tests.extensions.SovityDapsExtension;
 import eu.dataspace.connector.tests.extensions.VaultExtension;
+import eu.dataspace.connector.tests.runtime.RuntimeType;
 import eu.dataspace.connector.tests.tags.DapsTest;
 import eu.dataspace.connector.tests.tags.DcpTest;
+import eu.dataspace.connector.tests.tags.DockerTest;
 import jakarta.json.JsonValue;
 import org.eclipse.edc.connector.controlplane.contract.spi.types.negotiation.ContractNegotiationStates;
 import org.eclipse.edc.connector.controlplane.transfer.spi.types.TransferProcessStates;
@@ -29,9 +31,7 @@ import static org.awaitility.Awaitility.await;
 
 public class ObserverTest {
 
-    @DapsTest
-    @Nested
-    class Daps extends Tests {
+    abstract class DapsSetup extends Tests {
 
         @RegisterExtension
         @Order(0)
@@ -59,15 +59,23 @@ public class ObserverTest {
 
         private static final MdsParticipant CONSUMER = MdsParticipantFactory.hashicorpVault("consumer", VAULT_EXTENSION, DAPS_EXTENSION, POSTGRES_EXTENSION);
 
-        protected Daps() {
+        protected DapsSetup() {
             super(OBSERVER, PROVIDER, CONSUMER, OBSERVER_SERVER);
         }
 
     }
 
-    @DcpTest
+    @DapsTest
     @Nested
-    class Dcp extends Tests {
+    class Daps extends DapsSetup {
+    }
+
+    @DockerTest
+    @Nested
+    class DapsDocker extends DapsSetup {
+    }
+
+    abstract class DcpSetup extends Tests {
 
         @RegisterExtension
         @Order(0)
@@ -101,7 +109,7 @@ public class ObserverTest {
 
         private static final MdsParticipant CONSUMER = MdsParticipantFactory.hashicorpVaultDcp("consumer", VAULT_EXTENSION, POSTGRES_EXTENSION, IDENTITY_HUB, ISSUER.did());
 
-        protected Dcp() {
+        protected DcpSetup() {
             super(OBSERVER, PROVIDER, CONSUMER, OBSERVER_SERVER);
         }
 
@@ -115,6 +123,16 @@ public class ObserverTest {
             IDENTITY_HUB.requestCredentialIssuance(CONSUMER.getId(), ISSUER.did().get());
             IDENTITY_HUB.requestCredentialIssuance(OBSERVER.getId(), ISSUER.did().get());
         }
+    }
+
+    @DcpTest
+    @Nested
+    class Dcp extends DcpSetup {
+    }
+
+    @DockerTest
+    @Nested
+    class DcpDocker extends DcpSetup {
     }
 
     abstract static class Tests {
@@ -158,16 +176,23 @@ public class ObserverTest {
                     "baseUrl", "http://any"
             ));
 
-            consumer.requestAssetFrom(assetId, provider)
+            var consumerTransferProcessId = consumer.requestAssetFrom(assetId, provider)
                     .withTransferType("HttpData-PULL")
                     .execute();
+
+            consumer.awaitTransferToBeInState(consumerTransferProcessId, TransferProcessStates.STARTED);
 
             observerServer.waitForEvent(provider.getId(), "org.eclipse.edc.ContractNegotiationFinalized");
             observerServer.waitForEvent(consumer.getId(), "org.eclipse.edc.ContractNegotiationFinalized");
             observerServer.waitForEvent(provider.getId(), "org.eclipse.edc.TransferProcessStarted");
             observerServer.waitForEvent(consumer.getId(), "org.eclipse.edc.TransferProcessStarted");
 
-            var agreementId = provider.getTransferProcessesOnAsset(assetId).get(0).asJsonObject().getString("contractId");
+            // agreement ids differ between consumer and provider: retire the provider's one
+            var agreementId = provider.getTransferProcesses().stream()
+                    .map(JsonValue::asJsonObject)
+                    .filter(it -> it.getString("correlationId").equals(consumerTransferProcessId))
+                    .findFirst().orElseThrow()
+                    .getString("contractId");
 
             provider.retireAgreement(agreementId).statusCode(204);
 
@@ -278,12 +303,12 @@ public class ObserverTest {
                             "edc.mds.observer.transfer.profile", "HttpData-PULL",
                             "edc.mds.observer.retry.interval", "PT1S"
                     )))
-                    .beforeAll(null);
+                    .boot(RuntimeType.of(getClass()));
         }
 
         private void shutdown(MdsParticipant... participants) {
             for (var participant : participants) {
-                participant.afterAll(null);
+                participant.shutdown();
             }
         }
 

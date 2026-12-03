@@ -13,6 +13,7 @@ import eu.dataspace.connector.tests.extensions.SovityDapsExtension;
 import eu.dataspace.connector.tests.extensions.VaultExtension;
 import eu.dataspace.connector.tests.tags.DapsTest;
 import eu.dataspace.connector.tests.tags.DcpTest;
+import eu.dataspace.connector.tests.tags.DockerTest;
 import jakarta.json.Json;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
@@ -53,9 +54,7 @@ import static org.eclipse.edc.util.io.Ports.getFreePort;
 
 class KafkaTransferTest {
 
-    @DapsTest
-    @Nested
-    class Daps extends Tests {
+    abstract class DapsSetup extends Tests {
 
         @RegisterExtension
         @Order(0)
@@ -75,20 +74,29 @@ class KafkaTransferTest {
 
         @RegisterExtension
         @Order(4)
-        private static final MdsParticipant PROVIDER = MdsParticipantFactory.hashicorpVault("provider", VAULT_EXTENSION, DAPS_EXTENSION, POSTGRES_EXTENSION);
+        private static final MdsParticipant PROVIDER = MdsParticipantFactory.hashicorpVault("provider", VAULT_EXTENSION, DAPS_EXTENSION, POSTGRES_EXTENSION)
+                .systemProperties(KAFKA_EXTENSION::getSystemProperties);
 
         @RegisterExtension
         @Order(4)
         private static final MdsParticipant CONSUMER = MdsParticipantFactory.hashicorpVault("consumer", VAULT_EXTENSION, DAPS_EXTENSION, POSTGRES_EXTENSION);
 
-        protected Daps() {
+        protected DapsSetup() {
             super(PROVIDER, CONSUMER, KAFKA_EXTENSION);
         }
     }
 
-    @DcpTest
+    @DapsTest
     @Nested
-    class Dcp extends Tests {
+    class Daps extends DapsSetup {
+    }
+
+    @DockerTest
+    @Nested
+    class DapsDocker extends DapsSetup {
+    }
+
+    abstract class DcpSetup extends Tests {
 
         @RegisterExtension
         @Order(0)
@@ -112,13 +120,14 @@ class KafkaTransferTest {
 
         @RegisterExtension
         @Order(4)
-        private static final MdsParticipant PROVIDER = MdsParticipantFactory.hashicorpVaultDcp("provider", VAULT_EXTENSION, POSTGRES_EXTENSION, IDENTITY_HUB, ISSUER.did());
+        private static final MdsParticipant PROVIDER = MdsParticipantFactory.hashicorpVaultDcp("provider", VAULT_EXTENSION, POSTGRES_EXTENSION, IDENTITY_HUB, ISSUER.did())
+                .systemProperties(KAFKA_EXTENSION::getSystemProperties);
 
         @RegisterExtension
         @Order(4)
         private static final MdsParticipant CONSUMER = MdsParticipantFactory.hashicorpVaultDcp("consumer", VAULT_EXTENSION, POSTGRES_EXTENSION, IDENTITY_HUB, ISSUER.did());
 
-        protected Dcp() {
+        protected DcpSetup() {
             super(PROVIDER, CONSUMER, KAFKA_EXTENSION);
         }
 
@@ -130,6 +139,16 @@ class KafkaTransferTest {
             IDENTITY_HUB.requestCredentialIssuance(PROVIDER.getId(), ISSUER.did().get());
             IDENTITY_HUB.requestCredentialIssuance(CONSUMER.getId(), ISSUER.did().get());
         }
+    }
+
+    @DcpTest
+    @Nested
+    class Dcp extends DcpSetup {
+    }
+
+    @DockerTest
+    @Nested
+    class DcpDocker extends DcpSetup {
     }
 
     abstract static class Tests {
