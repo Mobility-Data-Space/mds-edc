@@ -165,7 +165,7 @@ curl -fsS -X POST \
     {
       "id": "membershipCredential-id",
       "type": "MembershipCredential",
-      "format": "VC1_0_JWT"
+      "format": "VC2_0_JOSE"
     }
   ]
 }

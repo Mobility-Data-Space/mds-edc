@@ -85,7 +85,7 @@ public class Wallet implements BeforeAllCallback, AfterAllCallback {
                 "credentials", List.of(Map.of(
                         "id", "membershipCredential-id",
                         "type", "MembershipCredential",
-                        "format", "VC1_0_JWT"
+                        "format", "VC2_0_JOSE"
                 ))
         );
 

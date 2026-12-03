@@ -21,8 +21,9 @@ import org.junit.jupiter.api.extension.ExtensionContext;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
-import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -42,8 +43,7 @@ public class IssuerExtension implements BeforeAllCallback, AfterAllCallback {
     private static final String SUPER_USER = "super-user";
     private static final String SUPER_USER_API_KEY = Base64.getEncoder().encodeToString(SUPER_USER.getBytes()) + "." + UUID.randomUUID();
 
-    // TODO: use a proper release version once available
-    private final GenericContainer<?> container = new GenericContainer<>("ghcr.io/mobility-data-space/mds-identity-issuer/issuer:sha-e8cb6bf");
+    private final GenericContainer<?> container = new GenericContainer<>(issuerImage());
 
     private final LazySupplier<URI> didEndpoint = new LazySupplier<>(() -> URI.create("http://localhost:" + getFreePort() + "/"));
     private final LazySupplier<URI> issuanceEndpoint = new LazySupplier<>(() -> URI.create("http://localhost:" + getFreePort() + "/issuance"));
@@ -80,6 +80,9 @@ public class IssuerExtension implements BeforeAllCallback, AfterAllCallback {
                 entry("edc.iam.did.web.use.https", "false"),
                 entry("edc.issuer.statuslist.signing.key.alias", "%s-privatekey-alias".formatted(did.get())),
                 entry("edc.encryption.strict", "false"),
+                // since EDC 1.0.0-RC9 vault and persistence implementations are selected by feature flags, defaulting to in-memory
+                entry("edc.feature.vault", "hashicorp"),
+                entry("edc.feature.persistence", "postgres"),
                 entry("eu.dataspace.issuer.postgresql.migration.schema", "test_schema")
         ));
         container.withEnv(postgresExtension.getConfig("issuer").getEntries());
@@ -119,7 +122,7 @@ public class IssuerExtension implements BeforeAllCallback, AfterAllCallback {
                                 "membershipStartDate", Instant.now().getEpochSecond()
                         )
                 ))
-                .post("/v1alpha/participants/{participantContextId}/holders", participantContextId)
+                .post("/v1/participants/{participantContextId}/holders", participantContextId)
                 .then()
                 .log().ifValidationFails()
                 .statusCode(201);
@@ -135,7 +138,7 @@ public class IssuerExtension implements BeforeAllCallback, AfterAllCallback {
                         "attestationType", "holder",
                         "configuration", emptyMap()
                 ))
-                .post("/v1alpha/participants/{participantContextId}/attestations", participantContextId)
+                .post("/v1/participants/{participantContextId}/attestations", participantContextId)
                 .then()
                 .log().ifValidationFails()
                 .statusCode(201);
@@ -158,9 +161,9 @@ public class IssuerExtension implements BeforeAllCallback, AfterAllCallback {
                                         entry("required", "true")
                                 )
                         )),
-                        entry("format", "VC1_0_JWT")
+                        entry("format", "VC2_0_JOSE")
                 ))
-                .post("/v1alpha/participants/{participantContextId}/credentialdefinitions", participantContextId)
+                .post("/v1/participants/{participantContextId}/credentialdefinitions", participantContextId)
                 .then()
                 .log().ifValidationFails()
                 .statusCode(201);
@@ -170,10 +173,7 @@ public class IssuerExtension implements BeforeAllCallback, AfterAllCallback {
         var participantKey = generateEcKey("%s#key1".formatted(did.get()));
 
         var privateKeyAlias = "%s-privatekey-alias".formatted(did.get());
-        // the issuer image runs an older EDC, whose Hashicorp vault client looks keys up by their url-encoded name:
-        // store it pre-encoded until the image is on EDC 1.0
-        var vaultKey = URLEncoder.encode(privateKeyAlias, StandardCharsets.UTF_8);
-        vaultExtension.storeSecret("issuer", vaultKey, participantKey.toJSONString());
+        vaultExtension.storeSecret("issuer", privateKeyAlias, participantKey.toJSONString());
 
         issuerParticipantApiKey = given()
                 .baseUri(identityEndpoint.get().toString())
@@ -186,7 +186,7 @@ public class IssuerExtension implements BeforeAllCallback, AfterAllCallback {
                         "serviceEndpoint", Map.of(
                                 "id", UUID.randomUUID().toString(),
                                 "type", "IssuerService",
-                                "serviceEndpoint", "%s/v1alpha/participants/%s".formatted(
+                                "serviceEndpoint", "%s/v1/participants/%s".formatted(
                                         issuanceEndpoint.get().toString(),
                                         participantContextId
                                 )
@@ -197,12 +197,31 @@ public class IssuerExtension implements BeforeAllCallback, AfterAllCallback {
                                 "publicKeyJwk", participantKey.toPublicJWK().toJSONObject()
                         )
                 ))
-                .post("/v1alpha/participants")
+                .post("/v1/participants")
                 .then()
                 .log().ifValidationFails()
                 .statusCode(200)
                 .extract()
                 .body().jsonPath().getString("apiKey");
+    }
+
+    /**
+     * The image is declared in the issuer/Dockerfile test resource, so that dependabot can keep it up to date.
+     */
+    private static String issuerImage() {
+        try (var dockerfile = IssuerExtension.class.getClassLoader().getResourceAsStream("issuer/Dockerfile")) {
+            if (dockerfile == null) {
+                throw new IllegalStateException("issuer/Dockerfile resource not found");
+            }
+            return new String(dockerfile.readAllBytes(), StandardCharsets.UTF_8).lines()
+                    .map(String::trim)
+                    .filter(line -> line.startsWith("FROM "))
+                    .map(line -> line.substring("FROM ".length()).trim())
+                    .findFirst()
+                    .orElseThrow(() -> new IllegalStateException("No FROM instruction in issuer/Dockerfile"));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
 }
