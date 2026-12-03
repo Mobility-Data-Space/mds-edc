@@ -5,16 +5,11 @@ import eu.dataspace.connector.tests.extensions.SovityDapsExtension;
 import eu.dataspace.connector.tests.extensions.VaultExtension;
 import org.eclipse.edc.junit.extensions.EmbeddedRuntime;
 import org.eclipse.edc.junit.utils.LazySupplier;
-import org.eclipse.edc.runtime.metamodel.annotation.Inject;
-import org.eclipse.edc.spi.security.Vault;
 import org.eclipse.edc.spi.system.ServiceExtension;
-import org.eclipse.edc.spi.system.ServiceExtensionContext;
 import org.eclipse.edc.spi.system.configuration.Config;
 import org.eclipse.edc.spi.system.configuration.ConfigFactory;
 
 import java.util.Map;
-
-import static org.assertj.core.api.Assertions.entry;
 
 public interface MdsParticipantFactory {
 
@@ -22,7 +17,8 @@ public interface MdsParticipantFactory {
         return MdsParticipant.Builder.newInstance()
                 .id(name)
                 .name(name)
-                .runtime(participant -> baseRuntime(name, ":launchers:connector-inmemory", participant))
+                .runtime(participant -> baseRuntime(name, ":launchers:connector-inmemory", participant)
+                        .registerSystemExtension(ServiceExtension.class, participant.seedVaultKeys()))
                 .build();
     }
 
@@ -33,9 +29,10 @@ public interface MdsParticipantFactory {
                 .runtime(participant -> baseRuntime(name, ":launchers:connector-vault-postgresql", participant)
                         .configurationProvider(() -> vault.getConfig(name))
                         .configurationProvider(() -> daps.dapsConfig(name))
-                        .registerSystemExtension(ServiceExtension.class, daps.seedDapsKeyPair())
                         .configurationProvider(() -> postgres.getConfig(name))
                 )
+                .externalVault((key, value) -> vault.storeSecret(name, key, value))
+                .bootSecrets(() -> daps.dapsKeyPair(name))
                 .build();
     }
 
@@ -58,18 +55,10 @@ public interface MdsParticipantFactory {
                                 Map.entry("edc.iam.dcp.scopes.membership.type", "DEFAULT"),
                                 Map.entry("edc.iam.dcp.scopes.membership.value", "org.eclipse.dspace.dcp.vc.type:MembershipCredential:read")
                         )))
-                        .registerSystemExtension(ServiceExtension.class, new ServiceExtension() {
-                            @Inject
-                            private Vault vault;
-
-                            @Override
-                            public void initialize(ServiceExtensionContext context) {
-                                var credentials = wallet.clientCredentials(did);
-                                vault.storeSecret(stsClientSecretAlias, credentials.clientSecret());
-                            }
-                        })
                         .configurationProvider(() -> postgres.getConfig(name))
                 )
+                .externalVault((key, value) -> vault.storeSecret(name, key, value))
+                .bootSecrets(() -> Map.of(stsClientSecretAlias, wallet.clientCredentials(did).clientSecret()))
                 .build();
     }
 
@@ -94,7 +83,6 @@ public interface MdsParticipantFactory {
 
     private static EmbeddedRuntime baseRuntime(String name, String module, MdsParticipant participant) {
         return new EmbeddedRuntime(name, module)
-                .configurationProvider(participant::getConfiguration)
-                .registerSystemExtension(ServiceExtension.class, participant.seedVaultKeys());
+                .configurationProvider(participant::getConfiguration);
     }
 }

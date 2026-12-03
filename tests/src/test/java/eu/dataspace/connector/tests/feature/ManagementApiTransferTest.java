@@ -14,7 +14,6 @@ import eu.dataspace.connector.tests.tags.DcpTest;
 import jakarta.json.Json;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
-import org.eclipse.edc.spi.security.Vault;
 import org.eclipse.edc.util.io.Ports;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Nested;
@@ -244,7 +243,7 @@ class ManagementApiTransferTest {
             destinationBackend.start();
 
             var clientSecretKey = UUID.randomUUID().toString();
-            provider.getService(Vault.class).storeSecret(clientSecretKey, "clientSecretValue");
+            provider.storeSecret(clientSecretKey, "clientSecretValue");
 
             Map<String, Object> dataSource = Map.of(
                     EDC_NAMESPACE + "type", "HttpData",

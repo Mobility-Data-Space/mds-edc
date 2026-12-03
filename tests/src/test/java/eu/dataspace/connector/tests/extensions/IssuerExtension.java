@@ -22,6 +22,8 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 
 import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
@@ -168,7 +170,10 @@ public class IssuerExtension implements BeforeAllCallback, AfterAllCallback {
         var participantKey = generateEcKey("%s#key1".formatted(did.get()));
 
         var privateKeyAlias = "%s-privatekey-alias".formatted(did.get());
-        vaultExtension.storeSecret("issuer", privateKeyAlias, participantKey.toJSONString());
+        // the issuer image runs an older EDC, whose Hashicorp vault client looks keys up by their url-encoded name:
+        // store it pre-encoded until the image is on EDC 1.0
+        var vaultKey = URLEncoder.encode(privateKeyAlias, StandardCharsets.UTF_8);
+        vaultExtension.storeSecret("issuer", vaultKey, participantKey.toJSONString());
 
         issuerParticipantApiKey = given()
                 .baseUri(identityEndpoint.get().toString())

@@ -19,7 +19,6 @@ import jakarta.json.JsonObject;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.common.errors.TopicAuthorizationException;
 import org.eclipse.edc.json.JacksonTypeManager;
-import org.eclipse.edc.spi.security.Vault;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Order;
@@ -154,10 +153,9 @@ class KafkaTransferTest {
             Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual().factory())
                     .scheduleAtFixedRate(() -> KafkaExtension.sendMessage(producer, topic, "key", "payload"), 0, 1, SECONDS);
 
-            var providerVault = provider.getService(Vault.class);
             var kafkaAdminPropertiesKey = "kafkaAdminProperties";
-            providerVault.storeSecret(oidcRegisterClientTokenKey, kafka.createInitialAccessToken());
-            providerVault.storeSecret(kafkaAdminPropertiesKey, serializeToString(kafka.getAdminProperties()));
+            provider.storeSecret(oidcRegisterClientTokenKey, kafka.createInitialAccessToken());
+            provider.storeSecret(kafkaAdminPropertiesKey, serializeToString(kafka.getAdminProperties()));
 
             var dataAddressProperties = createKafkaDataAddress(topic, oidcRegisterClientTokenKey, kafkaAdminPropertiesKey);
             var assetId = provider.createOffer(dataAddressProperties);
@@ -218,10 +216,9 @@ class KafkaTransferTest {
             Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual().factory())
                     .scheduleAtFixedRate(() -> KafkaExtension.sendMessage(producer, topic, "key", "payload"), 0, 1, SECONDS);
 
-            var providerVault = provider.getService(Vault.class);
             var kafkaAdminPropertiesKey = "kafkaAdminProperties-" + UUID.randomUUID();
-            providerVault.storeSecret(oidcRegisterClientTokenKey, kafka.createInitialAccessToken());
-            providerVault.storeSecret(kafkaAdminPropertiesKey, serializeToString(kafka.getAdminProperties()));
+            provider.storeSecret(oidcRegisterClientTokenKey, kafka.createInitialAccessToken());
+            provider.storeSecret(kafkaAdminPropertiesKey, serializeToString(kafka.getAdminProperties()));
 
             var dataAddressProperties = new HashMap<String, Object>(createKafkaDataAddress(topic, oidcRegisterClientTokenKey, kafkaAdminPropertiesKey));
             dataAddressProperties.put(EDC_NAMESPACE + "kafka.sasl.oauthbearer.extensions", oauthbearerExtensions);

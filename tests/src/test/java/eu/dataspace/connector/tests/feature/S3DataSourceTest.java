@@ -14,7 +14,6 @@ import eu.dataspace.connector.tests.tags.DapsTest;
 import eu.dataspace.connector.tests.tags.DcpTest;
 import jakarta.json.Json;
 import jakarta.json.JsonObject;
-import org.eclipse.edc.spi.security.Vault;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Order;
@@ -142,7 +141,7 @@ public class S3DataSourceTest {
             var userAccessKey = providerS3.createBucket(bucketName);
             providerS3.uploadToBucket(bucketName, objectName, fileContent);
 
-            provider.getService(Vault.class).storeSecret("s3credentials", Json.createObjectBuilder()
+            provider.storeSecret("s3credentials", Json.createObjectBuilder()
                     .add("edctype", "dataspaceconnector:secrettoken")
                     .add("accessKeyId", userAccessKey.accessKeyId())
                     .add("secretAccessKey", userAccessKey.secretAccessKey())
