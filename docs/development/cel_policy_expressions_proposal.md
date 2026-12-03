@@ -27,8 +27,8 @@ that rely on DCP are in scope. The DAPS ones stay as they are, since DAPS is bei
 
 ## CEL Support in EDC
 
-CEL support is part of the EDC Connector since `1.0.0-RC5`, so it is already available in the version used by MDS
-(`1.0.0-RC8`). It is marked as experimental and is **not** included in the default BOMs
+CEL support is part of the EDC Connector, and available in the version used by MDS (`1.0.0-RC9`). It is marked as
+experimental and is **not** included in the default BOMs
 (`controlplane-base-bom`, `controlplane-dcp-bom`): modules have to be added explicitly
 (see the upstream decision record `docs/developer/decision-records/2026-01-27-adopt-cel-expressions`).
 
@@ -39,10 +39,6 @@ CEL support is part of the EDC Connector since `1.0.0-RC5`, so it is already ava
 | `cel-store-sql`            | PostgreSQL store for expressions                                                              |
 | `cel-api-v5`               | `/v5/celexpressions` Management API (create, query, update, delete, test)                     |
 | `partner-cel`              | Partner lookups (not needed here)                                                             |
-
-### EDC version
-
-This document is based on current Connector's main branch, that will be available for mds-edc in the next release (likely a RC9)
 
 ### Expression model
 
@@ -88,9 +84,9 @@ On top of the standard CEL functions and macros (`exists`, `all`, `filter`, `map
 
 | Library                                    | Functions                                                                  |
 |--------------------------------------------|----------------------------------------------------------------------------|
-| `bindings` (after `1.0.0-RC8`)             | `cel.bind(name, value, expression)`: names a value inside an expression    |
-| `strings` (after `1.0.0-RC8`)              | `split`, `join`, `replace`, `trim`, `lowerAscii`, `upperAscii`, `substring`, `indexOf`, `lastIndexOf`, `charAt`, `reverse`, `format`, `strings.quote` |
-| `sets` (after `1.0.0-RC8`)                 | `sets.contains`, `sets.intersects`, `sets.equivalent`                      |
+| `bindings`                                 | `cel.bind(name, value, expression)`: names a value inside an expression    |
+| `strings`                                  | `split`, `join`, `replace`, `trim`, `lowerAscii`, `upperAscii`, `substring`, `indexOf`, `lastIndexOf`, `charAt`, `reverse`, `format`, `strings.quote` |
+| `sets`                                     | `sets.contains`, `sets.intersects`, `sets.equivalent`                      |
 | `decentralized-claims-cel`                 | VC helpers, e.g. `withType`, `withContext`, `withIssuer`, `valid()`, `hasCredential`, `hasClaim`, `claim` |
 
 CEL has no way to define new functions in an expression: additional functions can only be registered in Java
@@ -98,7 +94,7 @@ through the `CelFunctionRegistry`, and they can't reuse the names of the extensi
 
 ## Mapping of the MDS Policy Functions
 
-All the expressions below were evaluated with `dev.cel:cel:0.15.0`, configured as the EDC CEL engine on `main`
+All the expressions below were evaluated with `dev.cel:cel:0.15.0`, configured as the CEL engine of EDC `1.0.0-RC9`
 (standard macros, `strings`, `bindings` and `sets` libraries), against cases that mirror the unit tests of the
 current Java functions. They don't use the `decentralized-claims-cel` helper functions, so they can be checked with
 cel-java alone.
@@ -354,7 +350,7 @@ repeated in every expression.
 1. ship the DCP scopes in the default configuration file of the MDS image: it doesn't depend on CEL, and removes the
    scope variables operators have to set today
 2. propose upstream the configuration of CEL expressions (`edc.policy.cel.expressions.<alias>.*`)
-3. once MDS is on an EDC release with it, proof of concept on the DCP launchers: add the CEL modules, add the
+3. once the configuration of CEL expressions is available upstream, proof of concept on the DCP launchers: add the CEL modules, add the
    expressions of [Appendix A](#appendix-a-full-expressions) to the default configuration file, remove the
    corresponding Java registrations, run `PoliciesTest` against it
 4. define the DCP scope for the `GroupMembershipCredential`
