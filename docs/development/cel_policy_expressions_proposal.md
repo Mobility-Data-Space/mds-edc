@@ -220,8 +220,8 @@ tested without an EDC runtime.
 
 ### Modules
 
-- add `cel-core` and `decentralized-claims-cel` to the DCP launchers (`connector-inmemory-dcp`,
-  `connector-vault-postgresql-dcp`), plus `cel-store-sql` if expressions are meant to be managed at runtime (see below)
+- add `cel-core`, `decentralized-claims-cel` and the new `mds-dcp-profile` extension (see below) to the DCP launchers
+  (`connector-inmemory-dcp`, `connector-vault-postgresql-dcp`)
 - remove the registrations of the in-scope left operands from the Java extensions: the policy engine always prefers a
   function registered in Java over the CEL one for the same left operand, so the two can't coexist. This means
   removing the `policy-membership` module and keeping only the legacy `POLICY_EVALUATION_TIME` key in
@@ -229,19 +229,94 @@ tested without an EDC runtime.
 
 ### Provisioning the expressions
 
-Two options:
+The expressions of the MDS profile operands define what those operands mean in the dataspace: they must be the same
+on every MDS connector. So they are not something a connector operator should register, through the API or through
+configuration: they are shipped with the MDS connector, as the Java functions are today, and a connector started
+from the MDS image (with `docker run`, docker-compose or a Helm chart) has them without any action.
 
-1. **Seeded by MDS (recommended as a first step)**: an extension creates the expressions at startup, with fixed ids,
-   when they are not present (as `AlwaysTruePolicyExtension` does for the `always-true` policy). The expressions are
-   versioned with the connector, reviewed like code, and can't drift between deployments. The in-memory store is
-   enough, since they are recreated at every start.
-2. **Managed at runtime**: expressions are created and updated through the `/v5/celexpressions` API and stored with
-   `cel-store-sql`. This is where CEL brings most of its value (policy changes without a release), but it requires
-   exposing the Management API v5 (MDS currently exposes v4), the `management-api:admin` scope, and a process for
-   who is allowed to change the semantics of MDS profile constraints.
+#### Bundled expressions
 
-Expressions are global, not scoped per participant context. This is not an issue for MDS, which runs a single
-participant context.
+The expressions are stored in a resource of a new extension (e.g. `mds-dcp-profile`), included in the DCP launchers:
+`mds-cel-expressions.json`, a list of plain JSON objects with the `CelExpression` fields:
+
+```json
+[
+  {
+    "id": "mds-membership",
+    "leftOperand": "https://w3id.org/mobility-dataspace/2026/1/policy/Membership",
+    "scopes": ["catalog", "contract.negotiation", "transfer.process"],
+    "supportedOperators": ["EQ"],
+    "description": "MDS Membership: the counterparty presents an MDS MembershipCredential",
+    "expression": "this.rightOperand == 'active' && 'vc' in ctx.agent.claims && ..."
+  }
+]
+```
+
+One entry per expression of [Appendix A](#appendix-a-full-expressions), so 6 entries. The unit tests of the extension
+evaluate the expressions loaded from the same resource, against the cases of the current Java function tests: what
+is tested is exactly what is shipped.
+
+#### Seeding at startup
+
+At every start the extension reconciles the bundled expressions with the store, through `CelPolicyExpressionService`:
+
+- an expression that does not exist is created
+- an expression that exists with a different content is updated, so a connector upgrade also upgrades the
+  expressions, including the ones stored in a database
+- an expression that exists with the same content is left untouched
+
+`CelPolicyExpressionService.create` fails when the id already exists, so the extension looks the expression up first.
+The service validates each expression (it must compile and return a boolean): an invalid expression fails the
+startup, as an invalid configuration would.
+
+Seeding runs in `prepare()`, as upstream does for the DCP scopes configured with `edc.iam.dcp.scopes.*`
+(`DynamicDcpScopeConfigurationExtension`): it happens before any extension is started, so the Management API and the
+protocol endpoints never serve requests while the MDS operands are unbound.
+
+#### Ownership
+
+- the ids of the bundled expressions use the `mds-` prefix, and they are owned by the connector: a change done
+  through the API is overwritten at the next start. They change only with an MDS release, which is the right
+  governance for constraints whose semantics are shared by the whole dataspace
+- when a release removes an expression, the extension also deletes it, from a list of retired ids
+- expressions are global, not scoped per participant context: that is not an issue, since an MDS connector runs a
+  single participant context
+
+#### Store
+
+The in-memory store (the `cel-core` default) is enough: the expressions are recreated at every start, and every
+replica seeds its own copy, so several replicas and rolling upgrades need no coordination.
+
+If `cel-store-sql` is added later (e.g. to let operators manage expressions of their own left operands through the
+API), the bundled expressions are reconciled in the shared database at every start, so the database follows the
+connector version. A replica that starts with the same content as the other replicas changes nothing; a create
+racing with another replica's create fails with a conflict, which the extension treats as success.
+
+#### DCP scopes
+
+The same extension registers the DCP scopes the MDS profile depends on, through `DcpScopeRegistry`, which already
+creates or updates a scope by id. Today the operator has to configure the `MembershipCredential` default scope:
+
+```env
+EDC_IAM_DCP_SCOPES_MEMBERSHIP_ID=membership
+EDC_IAM_DCP_SCOPES_MEMBERSHIP_TYPE=DEFAULT
+EDC_IAM_DCP_SCOPES_MEMBERSHIP_VALUE=org.eclipse.dspace.dcp.vc.type:MembershipCredential:read
+```
+
+The extension registers it with the same id (`membership`), so these settings become unnecessary, and a connector
+that still sets them registers the same scope twice, harmlessly. Which scope the `GroupMembershipCredential` needs
+(a `DEFAULT` one, or a `POLICY` one bound to the `Group` operand) is decided as part of this work: no scope requests
+it today.
+
+#### Alternatives considered
+
+- **Configuration** (`edc.policy.cel.expressions.<alias>.*` settings, or a file mounted from a Kubernetes ConfigMap):
+  it fits expressions specific to a connector, not the MDS profile ones, which would have to be copied identically
+  in every deployment. It could be proposed upstream, as the counterpart of the DCP scope configuration, if operators
+  need their own expressions
+- **External provisioning** (an init container, a Kubernetes Job or a Helm hook calling `/v5/celexpressions`): it
+  requires exposing the Management API v5 (MDS currently exposes v4) with an admin credential, retries until the
+  connector is ready, and the expressions are not versioned with the connector
 
 ### DAPS runtimes
 
@@ -262,7 +337,7 @@ acceptance criteria for the replacement.
 
 | | Java functions | CEL expressions |
 |---|---|---|
-| Changing semantics | code change and release | data change (seeded: still a release) |
+| Changing semantics | code change and release | change of the bundled expressions and release |
 | Readability | one class per operand, plus extension wiring | one expression per operand and operator group |
 | Reuse | shared Java code (`MdsCredentials`) | `cel.bind` within an expression; across expressions fragments are copied |
 | Right operand validation at policy creation | possible (`validate`, e.g. `EvaluationTime` rejects an invalid instant) | operator only: an invalid right operand fails at evaluation time |
@@ -275,11 +350,10 @@ repeated in every expression.
 
 ## Proposed Next Steps
 
-1. proof of concept on the DCP launchers: add the CEL modules, seed the expressions above, remove the corresponding
-   Java registrations, run `PoliciesTest` against it. It can start on `1.0.0-RC8` with the expressions of
-   [Appendix B](#appendix-b-expressions-for-100-rc8), and switch to [Appendix A](#appendix-a-full-expressions) with
-   the next EDC release
-2. decide between seeded and runtime-managed expressions
+1. once MDS is on the next EDC release, proof of concept on the DCP launchers: add the CEL modules and the
+   `mds-dcp-profile` extension seeding the expressions of [Appendix A](#appendix-a-full-expressions) and the DCP
+   scopes, remove the corresponding Java registrations, run `PoliciesTest` against it
+2. define the DCP scope for the `GroupMembershipCredential`
 3. decide whether the loss of failure reasons is acceptable, or whether it should be addressed upstream (e.g. letting
    an expression report a reason)
 
@@ -321,40 +395,4 @@ cel.bind(ro, type(this.rightOperand) == list ? this.rightOperand : [this.rightOp
 
 ```
 cel.bind(t, timestamp(this.rightOperand), this.operator == 'EQ' ? now == t : this.operator == 'NEQ' ? now != t : this.operator == 'LT' ? now < t : this.operator == 'LEQ' ? now <= t : this.operator == 'GT' ? now > t : now >= t)
-```
-
-#### Membership (`EQ`)
-
-```
-this.rightOperand == 'active' && 'vc' in ctx.agent.claims && ctx.agent.claims.vc.exists(c, c.type.exists(t, t == 'https://w3id.org/mobility-dataspace/2026/1/credentials/MembershipCredential' || (t == 'MembershipCredential' && c['@context'].exists(x, x == 'https://w3id.org/mobility-dataspace/2026/1/credentials/context.jsonld'))))
-```
-
-#### ParticipantId (`EQ`, `IS_ANY_OF`)
-
-```
-(type(this.rightOperand) == list ? this.rightOperand : [this.rightOperand]).size() > 0 && (type(this.rightOperand) == list ? this.rightOperand : [this.rightOperand]).all(x, type(x) == string && x != '' && !x.contains(',')) && 'vc' in ctx.agent.claims && ctx.agent.claims.vc.exists(c, c.type.exists(t, t == 'https://w3id.org/mobility-dataspace/2026/1/credentials/MembershipCredential' || (t == 'MembershipCredential' && c['@context'].exists(x, x == 'https://w3id.org/mobility-dataspace/2026/1/credentials/context.jsonld'))) && c.credentialSubject.exists(s, 'id' in s && s.id in (type(this.rightOperand) == list ? this.rightOperand : [this.rightOperand])))
-```
-
-#### ParticipantId (`NEQ`, `IS_NONE_OF`)
-
-```
-(type(this.rightOperand) == list ? this.rightOperand : [this.rightOperand]).size() > 0 && (type(this.rightOperand) == list ? this.rightOperand : [this.rightOperand]).all(x, type(x) == string && x != '' && !x.contains(',')) && 'vc' in ctx.agent.claims && ctx.agent.claims.vc.exists(c, c.type.exists(t, t == 'https://w3id.org/mobility-dataspace/2026/1/credentials/MembershipCredential' || (t == 'MembershipCredential' && c['@context'].exists(x, x == 'https://w3id.org/mobility-dataspace/2026/1/credentials/context.jsonld'))) && c.credentialSubject.exists(s, 'id' in s)) && !ctx.agent.claims.vc.exists(c, c.type.exists(t, t == 'https://w3id.org/mobility-dataspace/2026/1/credentials/MembershipCredential' || (t == 'MembershipCredential' && c['@context'].exists(x, x == 'https://w3id.org/mobility-dataspace/2026/1/credentials/context.jsonld'))) && c.credentialSubject.exists(s, 'id' in s && s.id in (type(this.rightOperand) == list ? this.rightOperand : [this.rightOperand])))
-```
-
-#### Group (`EQ`, `IS_ANY_OF`)
-
-```
-(type(this.rightOperand) == list ? this.rightOperand : [this.rightOperand]).size() > 0 && (type(this.rightOperand) == list ? this.rightOperand : [this.rightOperand]).all(x, type(x) == string && x != '' && !x.contains(',')) && 'vc' in ctx.agent.claims && ctx.agent.claims.vc.exists(c, c.type.exists(t, t == 'https://w3id.org/mobility-dataspace/2026/1/credentials/GroupMembershipCredential' || (t == 'GroupMembershipCredential' && c['@context'].exists(x, x == 'https://w3id.org/mobility-dataspace/2026/1/credentials/context.jsonld'))) && c.credentialSubject.exists(s, (type(this.rightOperand) == list ? this.rightOperand : [this.rightOperand]).exists(x, (',' + (('groups' in s ? s.groups : '') + ',' + ('https://w3id.org/mobility-dataspace/2026/1/credentials/groups' in s ? s['https://w3id.org/mobility-dataspace/2026/1/credentials/groups'] : '')) + ',').contains(',' + x + ','))))
-```
-
-#### Group (`IS_ALL_OF`)
-
-```
-(type(this.rightOperand) == list ? this.rightOperand : [this.rightOperand]).size() > 0 && (type(this.rightOperand) == list ? this.rightOperand : [this.rightOperand]).all(x, type(x) == string && x != '' && !x.contains(',')) && 'vc' in ctx.agent.claims && ctx.agent.claims.vc.exists(c, c.type.exists(t, t == 'https://w3id.org/mobility-dataspace/2026/1/credentials/GroupMembershipCredential' || (t == 'GroupMembershipCredential' && c['@context'].exists(x, x == 'https://w3id.org/mobility-dataspace/2026/1/credentials/context.jsonld'))) && c.credentialSubject.exists(s, (type(this.rightOperand) == list ? this.rightOperand : [this.rightOperand]).all(x, (',' + (('groups' in s ? s.groups : '') + ',' + ('https://w3id.org/mobility-dataspace/2026/1/credentials/groups' in s ? s['https://w3id.org/mobility-dataspace/2026/1/credentials/groups'] : '')) + ',').contains(',' + x + ','))))
-```
-
-#### EvaluationTime (`EQ`, `NEQ`, `LT`, `LEQ`, `GT`, `GEQ`)
-
-```
-this.operator == 'EQ' ? now == timestamp(this.rightOperand) : this.operator == 'NEQ' ? now != timestamp(this.rightOperand) : this.operator == 'LT' ? now < timestamp(this.rightOperand) : this.operator == 'LEQ' ? now <= timestamp(this.rightOperand) : this.operator == 'GT' ? now > timestamp(this.rightOperand) : now >= timestamp(this.rightOperand)
 ```
