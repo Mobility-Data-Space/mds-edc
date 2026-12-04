@@ -20,7 +20,7 @@ postgres = "42.7.15"
 rest-assured = "6.3.0"
 swagger = "2.2.56"
 testcontainers = "2.0.5"
-testcontainers-keycloak = "4.4.0"
+testcontainers-keycloak = "4.4.1"
 wiremock = "3.13.2"
 
 [libraries]
