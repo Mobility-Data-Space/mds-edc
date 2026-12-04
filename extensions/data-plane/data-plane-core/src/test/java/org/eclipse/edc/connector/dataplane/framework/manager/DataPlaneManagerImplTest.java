@@ -49,6 +49,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatcher;
 
 import java.net.URI;
 import java.time.Clock;
@@ -80,7 +81,6 @@ import static org.eclipse.edc.connector.dataplane.spi.DataFlowStates.STARTED;
 import static org.eclipse.edc.connector.dataplane.spi.DataFlowStates.SUSPENDED;
 import static org.eclipse.edc.connector.dataplane.spi.DataFlowStates.TERMINATED;
 import static org.eclipse.edc.junit.assertions.AbstractResultAssert.assertThat;
-import static org.eclipse.edc.junit.matchers.ArrayContainsMatcher.arrayContains;
 import static org.eclipse.edc.spi.persistence.StateEntityStore.hasState;
 import static org.eclipse.edc.spi.response.ResponseStatus.ERROR_RETRY;
 import static org.eclipse.edc.spi.response.ResponseStatus.FATAL_ERROR;
@@ -1273,11 +1273,25 @@ class DataPlaneManagerImplTest {
     }
 
     private Criterion[] startedFlowOwnedByThisRuntime() {
-        return arrayContains(new Criterion[]{hasState(STARTED.code()), new Criterion("runtimeId", "=", runtimeId)});
+        return criteriaContain(hasState(STARTED.code()), new Criterion("runtimeId", "=", runtimeId));
     }
 
     private Criterion[] startedFlowOwnedByAnotherRuntime() {
-        return arrayContains(new Criterion[]{hasState(STARTED.code()), new Criterion("runtimeId", "!=", runtimeId)});
+        return criteriaContain(hasState(STARTED.code()), new Criterion("runtimeId", "!=", runtimeId));
+    }
+
+    private Criterion[] criteriaContain(Criterion... wanted) {
+        return argThat(new ArgumentMatcher<>() {
+            @Override
+            public boolean matches(Criterion[] actual) {
+                return actual != null && List.of(actual).containsAll(List.of(wanted));
+            }
+
+            @Override
+            public Class<?> type() {
+                return Criterion[].class;
+            }
+        });
     }
 
 }

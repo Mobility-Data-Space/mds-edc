@@ -18,4 +18,7 @@ dependencies {
 
 application {
     mainClass = "$edcGroupId.boot.system.runtime.BaseRuntime"
+    // EDC loads the SQL stores and the Hashicorp vault only when their feature is selected, otherwise it silently falls
+    // back to in-memory stores and vault: select them by default, as this runtime is meant to run with them
+    applicationDefaultJvmArgs = listOf("-Dedc.feature.persistence=postgres", "-Dedc.feature.vault=hashicorp")
 }

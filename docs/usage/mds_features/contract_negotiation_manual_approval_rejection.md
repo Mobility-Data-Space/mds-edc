@@ -22,7 +22,7 @@ By default, EDC connectors automatically process contract negotiations:
 
 ### Manual Approval Behavior
 
-With manual approval enabled:
+When the contract policy of an offer requires manual approval:
 
 1. Consumer requests a contract based on an offer
 2. Provider validates the request against policies
@@ -31,17 +31,6 @@ With manual approval enabled:
 5. Only after approval does the contract proceed to "AGREED" state
 
 ## Configuration
-
-### Enabling Manual Approval
-
-The EDC manual approval must be enabled on the provider connector with the following setting (environment variable
-`EDC_NEGOTIATION_APPROVAL_ENABLED`):
-
-```properties
-edc.negotiation.approval.enabled = true
-```
-
-Without it, negotiations are never held, and a warning is logged at startup.
 
 ### Requiring Manual Approval on an Offer
 

@@ -348,7 +348,7 @@ public class PoliciesTest {
         var policy = manualApprovalPolicy("true");
         var agent = new ParticipantAgent("did:web:consumer", emptyMap(), emptyMap());
 
-        assertThat(policyEngine.evaluate(policy, new ApprovalContractNegotiationPolicyContext(RUNTIME.getId(), agent))).isFailed();
+        assertThat(policyEngine.evaluate(policy, new ApprovalContractNegotiationPolicyContext(RUNTIME.getId(), agent, () -> null, () -> null))).isFailed();
     }
 
     @ParameterizedTest

@@ -27,6 +27,7 @@ public interface MdsParticipantFactory {
                 .id(name)
                 .name(name)
                 .runtime(participant -> baseRuntime(name, ":launchers:connector-vault-postgresql", participant)
+                        .configurationProvider(MdsParticipantFactory::vaultPostgresqlFeatures)
                         .configurationProvider(() -> vault.getConfig(name))
                         .configurationProvider(() -> daps.dapsConfig(name))
                         .configurationProvider(() -> postgres.getConfig(name))
@@ -44,6 +45,7 @@ public interface MdsParticipantFactory {
                 .id(did)
                 .name(name)
                 .runtime(participant -> baseRuntime(name, ":launchers:connector-vault-postgresql-dcp", participant)
+                        .configurationProvider(MdsParticipantFactory::vaultPostgresqlFeatures)
                         .configurationProvider(() -> vault.getConfig(name))
                         .configurationProvider(() -> ConfigFactory.fromMap(Map.ofEntries(
                                 Map.entry("edc.iam.sts.oauth.client.id", did),
@@ -65,6 +67,7 @@ public interface MdsParticipantFactory {
     static Wallet wallet(PostgresqlExtension postgres, VaultExtension vault, String... participants) {
         var name = "wallet";
         var runtime = new EmbeddedRuntime(name, ":launchers:wallet")
+                .configurationProvider(MdsParticipantFactory::vaultPostgresqlFeatures)
                 .configurationProvider(() -> vault.getConfig(name))
                 .configurationProvider(() -> postgres.getConfig(name))
                 .configurationProvider(() -> walletConfiguration(postgres));
@@ -78,6 +81,17 @@ public interface MdsParticipantFactory {
                 "edc.encryption.strict", "false",
                 "edc.iam.accesstoken.jti.validation", "true",
                 "edc.did.resolver.cache.expiry", "0" // tests can rotate keys under the same DIDs, don't serve stale DID documents
+        ));
+    }
+
+    /**
+     * The vault-postgresql and wallet launchers select these features in their start script, that embedded runtimes
+     * don't go through: select them here as well.
+     */
+    static Config vaultPostgresqlFeatures() {
+        return ConfigFactory.fromMap(Map.of(
+                "edc.feature.persistence", "postgres",
+                "edc.feature.vault", "hashicorp"
         ));
     }
 
