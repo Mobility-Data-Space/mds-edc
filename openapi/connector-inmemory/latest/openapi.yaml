@@ -262,6 +262,21 @@ paths:
               schema:
                 $ref: "#/components/schemas/catalog-schema"
           description: Gets contract offers (=catalog) of a single connector
+          headers:
+            Edc-Pagination-Next:
+              description: "The query of the provider's next page link, if any: send\
+                \ the same request again with it as paginationQuery to get the next\
+                \ page"
+              schema:
+                type: string
+              style: simple
+            Edc-Pagination-Prev:
+              description: "The query of the provider's previous page link, if any:\
+                \ send the same request again with it as paginationQuery to get the\
+                \ previous page"
+              schema:
+                type: string
+              style: simple
       tags:
       - Catalog v4
   /v4/contractagreements/request:
