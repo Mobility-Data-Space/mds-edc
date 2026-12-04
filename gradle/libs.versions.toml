@@ -1,7 +1,7 @@
 [versions]
 assertj = "3.27.7"
 awaitility = "4.4.0"
-aws = "2.59.10"
+aws = "2.59.14"
 bouncycastle = "1.87"
 dcp-tck = "1.2.2"
 dsp-tck = "1.0.2"
