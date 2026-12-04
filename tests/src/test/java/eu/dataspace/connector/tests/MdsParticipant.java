@@ -99,7 +99,8 @@ public class MdsParticipant extends Participant implements BeforeAllCallback, Af
             if (externalVault != null) {
                 allBootSecrets().forEach(externalVault);
             }
-            runtime.boot();
+            // start the receiver before the runtime: its port is reserved, not bound, until then, and the outbound
+            // connections the runtime opens at boot could take it. It is also ready for the events sent at boot.
             if (eventReceiverEnabled) {
                 eventReceiver = new WireMockServer(options().port(eventReceiverPort.get()));
                 eventReceiver.stubFor(any(anyUrl()).willReturn(aResponse().withStatus(200)));
@@ -109,7 +110,12 @@ public class MdsParticipant extends Participant implements BeforeAllCallback, Af
                     events.add(event);
                 });
                 eventReceiver.start();
-
+            }
+            try {
+                runtime.boot();
+            } catch (RuntimeException e) {
+                shutdown();
+                throw e;
             }
         }
     }
@@ -118,9 +124,10 @@ public class MdsParticipant extends Participant implements BeforeAllCallback, Af
         if (runtime != null) {
             runtime.shutdown();
             runtime = null;
-            if (eventReceiverEnabled && eventReceiver != null) {
-                eventReceiver.stop();
-            }
+        }
+        if (eventReceiver != null) {
+            eventReceiver.stop();
+            eventReceiver = null;
         }
     }
 
