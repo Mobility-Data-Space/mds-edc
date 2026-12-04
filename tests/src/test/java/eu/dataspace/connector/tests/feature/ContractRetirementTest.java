@@ -10,6 +10,7 @@ import eu.dataspace.connector.tests.extensions.SovityDapsExtension;
 import eu.dataspace.connector.tests.extensions.VaultExtension;
 import eu.dataspace.connector.tests.tags.DapsTest;
 import eu.dataspace.connector.tests.tags.DcpTest;
+import eu.dataspace.connector.tests.tags.DockerTest;
 import io.restassured.response.ValidatableResponse;
 import jakarta.json.JsonArray;
 import org.eclipse.edc.spi.system.configuration.Config;
@@ -35,9 +36,7 @@ public class ContractRetirementTest {
             "edc.policy.monitor.period", "PT2S"
     ));
 
-    @DapsTest
-    @Nested
-    class Daps extends Tests {
+    abstract class DapsSetup extends Tests {
 
         @RegisterExtension
         @Order(0)
@@ -64,15 +63,22 @@ public class ContractRetirementTest {
         private static final MdsParticipant CONSUMER = MdsParticipantFactory.hashicorpVault("consumer", VAULT_EXTENSION, DAPS_EXTENSION, POSTGRES_EXTENSION)
                 .configurationProvider(LOGGING_HOUSE::getConfiguration);
 
-        protected Daps() {
+        protected DapsSetup() {
             super(PROVIDER, CONSUMER, LOGGING_HOUSE);
         }
     }
 
-    @DcpTest
+    @DapsTest
     @Nested
-    @Disabled("FIXME: enable once the logging house client supports DCP authentication")
-    class Dcp extends Tests {
+    class Daps extends DapsSetup {
+    }
+
+    @DockerTest
+    @Nested
+    class DapsDocker extends DapsSetup {
+    }
+
+    abstract class DcpSetup extends Tests {
 
         @RegisterExtension
         @Order(0)
@@ -105,7 +111,7 @@ public class ContractRetirementTest {
         private static final MdsParticipant CONSUMER = MdsParticipantFactory.hashicorpVaultDcp("consumer", VAULT_EXTENSION, POSTGRES_EXTENSION, IDENTITY_HUB, ISSUER.did())
                 .configurationProvider(LOGGING_HOUSE::getConfiguration);
 
-        protected Dcp() {
+        protected DcpSetup() {
             super(PROVIDER, CONSUMER, LOGGING_HOUSE);
         }
 
@@ -117,6 +123,18 @@ public class ContractRetirementTest {
             IDENTITY_HUB.requestCredentialIssuance(PROVIDER.getId(), ISSUER.did().get());
             IDENTITY_HUB.requestCredentialIssuance(CONSUMER.getId(), ISSUER.did().get());
         }
+    }
+
+    @DcpTest
+    @Nested
+    @Disabled("FIXME: enable once the logging house client supports DCP authentication")
+    class Dcp extends DcpSetup {
+    }
+
+    @DockerTest
+    @Nested
+    @Disabled("FIXME: enable once the logging house client supports DCP authentication")
+    class DcpDocker extends DcpSetup {
     }
 
     abstract static class Tests {

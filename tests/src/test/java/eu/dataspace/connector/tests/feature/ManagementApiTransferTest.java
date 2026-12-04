@@ -11,6 +11,7 @@ import eu.dataspace.connector.tests.extensions.SovityDapsExtension;
 import eu.dataspace.connector.tests.extensions.VaultExtension;
 import eu.dataspace.connector.tests.tags.DapsTest;
 import eu.dataspace.connector.tests.tags.DcpTest;
+import eu.dataspace.connector.tests.tags.DockerTest;
 import jakarta.json.Json;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
@@ -50,9 +51,7 @@ import static org.eclipse.edc.spi.constants.CoreConstants.EDC_NAMESPACE;
 
 class ManagementApiTransferTest {
 
-    @DapsTest
-    @Nested
-    class Daps extends Tests {
+    abstract class DapsSetup extends Tests {
 
         @RegisterExtension
         @Order(0)
@@ -74,7 +73,7 @@ class ManagementApiTransferTest {
         @Order(3)
         private static final MdsParticipant CONSUMER = MdsParticipantFactory.hashicorpVault("consumer", VAULT_EXTENSION, DAPS_EXTENSION, POSTGRES_EXTENSION);
 
-        protected Daps() {
+        protected DapsSetup() {
             super(PROVIDER, CONSUMER);
         }
 
@@ -101,9 +100,17 @@ class ManagementApiTransferTest {
         }
     }
 
-    @DcpTest
+    @DapsTest
     @Nested
-    class Dcp extends Tests {
+    class Daps extends DapsSetup {
+    }
+
+    @DockerTest
+    @Nested
+    class DapsDocker extends DapsSetup {
+    }
+
+    abstract class DcpSetup extends Tests {
 
         @RegisterExtension
         @Order(0)
@@ -129,7 +136,7 @@ class ManagementApiTransferTest {
         @Order(3)
         private static final MdsParticipant CONSUMER = MdsParticipantFactory.hashicorpVaultDcp("consumer", VAULT_EXTENSION, POSTGRES_EXTENSION, IDENTITY_HUB, ISSUER.did());
 
-        protected Dcp() {
+        protected DcpSetup() {
             super(PROVIDER, CONSUMER);
         }
 
@@ -141,6 +148,16 @@ class ManagementApiTransferTest {
             IDENTITY_HUB.requestCredentialIssuance(PROVIDER.getId(), ISSUER.did().get());
             IDENTITY_HUB.requestCredentialIssuance(CONSUMER.getId(), ISSUER.did().get());
         }
+    }
+
+    @DcpTest
+    @Nested
+    class Dcp extends DcpSetup {
+    }
+
+    @DockerTest
+    @Nested
+    class DcpDocker extends DcpSetup {
     }
 
     abstract static class Tests {

@@ -3,7 +3,9 @@ package eu.dataspace.connector.tests;
 import eu.dataspace.connector.tests.extensions.PostgresqlExtension;
 import eu.dataspace.connector.tests.extensions.SovityDapsExtension;
 import eu.dataspace.connector.tests.extensions.VaultExtension;
-import org.eclipse.edc.junit.extensions.EmbeddedRuntime;
+import eu.dataspace.connector.tests.runtime.EmbeddedTestRuntime;
+import eu.dataspace.connector.tests.runtime.RuntimeType;
+import eu.dataspace.connector.tests.runtime.TestRuntime;
 import org.eclipse.edc.junit.utils.LazySupplier;
 import org.eclipse.edc.spi.system.ServiceExtension;
 import org.eclipse.edc.spi.system.configuration.Config;
@@ -17,8 +19,14 @@ public interface MdsParticipantFactory {
         return MdsParticipant.Builder.newInstance()
                 .id(name)
                 .name(name)
-                .runtime(participant -> baseRuntime(name, ":launchers:connector-inmemory", participant)
-                        .registerSystemExtension(ServiceExtension.class, participant.seedVaultKeys()))
+                .runtime((participant, type) -> {
+                    if (type != RuntimeType.EMBEDDED) {
+                        throw new IllegalArgumentException("The in-memory connector runs only embedded: its vault cannot be seeded from outside");
+                    }
+                    return new EmbeddedTestRuntime(name, ":launchers:connector-inmemory")
+                            .configurationProvider(participant::getConfiguration)
+                            .registerSystemExtension(ServiceExtension.class, participant.seedVaultKeys());
+                })
                 .build();
     }
 
@@ -26,8 +34,8 @@ public interface MdsParticipantFactory {
         return MdsParticipant.Builder.newInstance()
                 .id(name)
                 .name(name)
-                .runtime(participant -> baseRuntime(name, ":launchers:connector-vault-postgresql", participant)
-                        .configurationProvider(MdsParticipantFactory::vaultPostgresqlFeatures)
+                .runtime((participant, type) -> vaultPostgresqlRuntime(type, name, "connector-vault-postgresql")
+                        .configurationProvider(participant::getConfiguration)
                         .configurationProvider(() -> vault.getConfig(name))
                         .configurationProvider(() -> daps.dapsConfig(name))
                         .configurationProvider(() -> postgres.getConfig(name))
@@ -44,8 +52,8 @@ public interface MdsParticipantFactory {
         return MdsParticipant.Builder.newInstance()
                 .id(did)
                 .name(name)
-                .runtime(participant -> baseRuntime(name, ":launchers:connector-vault-postgresql-dcp", participant)
-                        .configurationProvider(MdsParticipantFactory::vaultPostgresqlFeatures)
+                .runtime((participant, type) -> vaultPostgresqlRuntime(type, name, "connector-vault-postgresql-dcp")
+                        .configurationProvider(participant::getConfiguration)
                         .configurationProvider(() -> vault.getConfig(name))
                         .configurationProvider(() -> ConfigFactory.fromMap(Map.ofEntries(
                                 Map.entry("edc.iam.sts.oauth.client.id", did),
@@ -66,12 +74,10 @@ public interface MdsParticipantFactory {
 
     static Wallet wallet(PostgresqlExtension postgres, VaultExtension vault, String... participants) {
         var name = "wallet";
-        var runtime = new EmbeddedRuntime(name, ":launchers:wallet")
-                .configurationProvider(MdsParticipantFactory::vaultPostgresqlFeatures)
+        return new Wallet(type -> vaultPostgresqlRuntime(type, name, "wallet")
                 .configurationProvider(() -> vault.getConfig(name))
                 .configurationProvider(() -> postgres.getConfig(name))
-                .configurationProvider(() -> walletConfiguration(postgres));
-        return new Wallet(runtime, participants);
+                .configurationProvider(() -> walletConfiguration(postgres)), participants);
     }
 
     static Config walletConfiguration(PostgresqlExtension postgres) {
@@ -85,18 +91,18 @@ public interface MdsParticipantFactory {
     }
 
     /**
-     * The vault-postgresql and wallet launchers select these features in their start script, that embedded runtimes
-     * don't go through: select them here as well.
+     * The vault-postgresql and wallet launchers select the postgres persistence and the hashicorp vault features in
+     * their start script, that the Docker image goes through but embedded runtimes don't: select them here for the
+     * latter, so that the Docker runtimes keep verifying the image's own defaults.
      */
-    static Config vaultPostgresqlFeatures() {
-        return ConfigFactory.fromMap(Map.of(
-                "edc.feature.persistence", "postgres",
-                "edc.feature.vault", "hashicorp"
-        ));
-    }
-
-    private static EmbeddedRuntime baseRuntime(String name, String module, MdsParticipant participant) {
-        return new EmbeddedRuntime(name, module)
-                .configurationProvider(participant::getConfiguration);
+    private static TestRuntime vaultPostgresqlRuntime(RuntimeType type, String name, String launcher) {
+        var runtime = TestRuntime.create(type, name, launcher);
+        if (type == RuntimeType.EMBEDDED) {
+            runtime.configurationProvider(() -> ConfigFactory.fromMap(Map.of(
+                    "edc.feature.persistence", "postgres",
+                    "edc.feature.vault", "hashicorp"
+            )));
+        }
+        return runtime;
     }
 }

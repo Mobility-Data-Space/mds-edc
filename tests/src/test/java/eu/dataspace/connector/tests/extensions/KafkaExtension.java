@@ -151,6 +151,13 @@ public class KafkaExtension implements BeforeAllCallback, AfterAllCallback {
         return new KafkaProducer<>(props);
     }
 
+    /**
+     * The JVM system properties a runtime needs to reach the OAuth token endpoint.
+     */
+    public Map<String, String> getSystemProperties() {
+        return Map.of(ALLOWED_SASL_OAUTHBEARER_URLS_CONFIG, getTokenUrl());
+    }
+
     private void createRealm(Keycloak adminClient, String realmName) {
         var realm = new RealmRepresentation();
         realm.setRealm(realmName);

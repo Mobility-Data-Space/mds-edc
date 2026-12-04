@@ -1,5 +1,8 @@
 package eu.dataspace.connector.tests;
 
+import eu.dataspace.connector.tests.runtime.EmbeddedTestRuntime;
+import eu.dataspace.connector.tests.runtime.RuntimeType;
+import eu.dataspace.connector.tests.runtime.TestRuntime;
 import tools.jackson.core.JacksonException;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import io.restassured.http.ContentType;
@@ -9,7 +12,6 @@ import jakarta.json.JsonArray;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonValue;
 import org.eclipse.edc.connector.controlplane.test.system.utils.Participant;
-import org.eclipse.edc.junit.extensions.EmbeddedRuntime;
 import org.eclipse.edc.junit.utils.LazySupplier;
 import org.eclipse.edc.spi.EdcException;
 import org.eclipse.edc.spi.security.Vault;
@@ -37,7 +39,7 @@ import java.util.concurrent.LinkedBlockingDeque;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.BiConsumer;
-import java.util.function.Function;
+import java.util.function.BiFunction;
 import java.util.function.Supplier;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
@@ -61,7 +63,10 @@ public class MdsParticipant extends Participant implements BeforeAllCallback, Af
     private final LazySupplier<URI> stsEndpoint = new LazySupplier<>(() -> URI.create("http://localhost:" + getFreePort() + "/sts"));
     private final String managementAuthKey = UUID.randomUUID().toString();
     private WireMockServer eventReceiver;
-    private EmbeddedRuntime runtime;
+    private BiFunction<MdsParticipant, RuntimeType, TestRuntime> runtimeFactory;
+    private TestRuntime runtime;
+    private final List<Supplier<Config>> configurationProviders = new ArrayList<>();
+    private final List<Supplier<Map<String, String>>> systemProperties = new ArrayList<>();
     private final BlockingQueue<JsonObject> events = new LinkedBlockingDeque<>();
     private boolean eventReceiverEnabled = true;
     private BiConsumer<String, String> externalVault;
@@ -73,13 +78,29 @@ public class MdsParticipant extends Participant implements BeforeAllCallback, Af
 
     }
 
+    /**
+     * Boots the runtime with the type declared on the test class, see {@link RuntimeType#of(ExtensionContext)}.
+     */
     @Override
     public void beforeAll(ExtensionContext context) {
-        if (runtime != null) {
+        boot(RuntimeType.of(context));
+    }
+
+    @Override
+    public void afterAll(ExtensionContext context) {
+        shutdown();
+    }
+
+    public void boot(RuntimeType type) {
+        if (runtimeFactory != null) {
+            runtime = runtimeFactory.apply(this, type);
+            configurationProviders.forEach(runtime::configurationProvider);
+            systemProperties.forEach(runtime::systemProperties);
             if (externalVault != null) {
                 allBootSecrets().forEach(externalVault);
             }
-            runtime.boot(false);
+            // start the receiver before the runtime: its port is reserved, not bound, until then, and the outbound
+            // connections the runtime opens at boot could take it. It is also ready for the events sent at boot.
             if (eventReceiverEnabled) {
                 eventReceiver = new WireMockServer(options().port(eventReceiverPort.get()));
                 eventReceiver.stubFor(any(anyUrl()).willReturn(aResponse().withStatus(200)));
@@ -89,18 +110,24 @@ public class MdsParticipant extends Participant implements BeforeAllCallback, Af
                     events.add(event);
                 });
                 eventReceiver.start();
-
+            }
+            try {
+                runtime.boot();
+            } catch (RuntimeException e) {
+                shutdown();
+                throw e;
             }
         }
     }
 
-    @Override
-    public void afterAll(ExtensionContext context) {
+    public void shutdown() {
         if (runtime != null) {
             runtime.shutdown();
-            if (eventReceiverEnabled && eventReceiver != null) {
-                eventReceiver.stop();
-            }
+            runtime = null;
+        }
+        if (eventReceiver != null) {
+            eventReceiver.stop();
+            eventReceiver = null;
         }
     }
 
@@ -159,10 +186,6 @@ public class MdsParticipant extends Participant implements BeforeAllCallback, Af
         return config;
     }
 
-    public EmbeddedRuntime getRuntime() {
-        return runtime;
-    }
-
     /**
      * Seed the boot secrets from within the runtime: only for runtimes whose vault cannot be reached from outside
      * (e.g. in-memory).
@@ -179,7 +202,7 @@ public class MdsParticipant extends Participant implements BeforeAllCallback, Af
         if (externalVault != null) {
             externalVault.accept(key, value);
         } else {
-            runtime.getService(Vault.class).storeSecret(key, value);
+            EmbeddedTestRuntime.getService(runtime, Vault.class).storeSecret(key, value);
         }
     }
 
@@ -681,8 +704,16 @@ public class MdsParticipant extends Participant implements BeforeAllCallback, Af
         }
     }
 
+    /**
+     * Add a configuration provider to the runtime, on top of the ones it is created with.
+     */
     public MdsParticipant configurationProvider(Supplier<Config> configurationProvider) {
-        runtime.configurationProvider(configurationProvider);
+        configurationProviders.add(configurationProvider);
+        return this;
+    }
+
+    public MdsParticipant systemProperties(Supplier<Map<String, String>> systemProperties) {
+        this.systemProperties.add(systemProperties);
         return this;
     }
 
@@ -712,8 +743,11 @@ public class MdsParticipant extends Participant implements BeforeAllCallback, Af
             return super.build();
         }
 
-        public Builder runtime(Function<MdsParticipant, EmbeddedRuntime> runtimeSupplier) {
-            participant.runtime = runtimeSupplier.apply(participant);
+        /**
+         * Creates the participant's runtime of the given type, at every boot.
+         */
+        public Builder runtime(BiFunction<MdsParticipant, RuntimeType, TestRuntime> runtimeFactory) {
+            participant.runtimeFactory = runtimeFactory;
             return this;
         }
 

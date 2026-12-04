@@ -9,6 +9,7 @@ import eu.dataspace.connector.tests.extensions.SovityDapsExtension;
 import eu.dataspace.connector.tests.extensions.VaultExtension;
 import eu.dataspace.connector.tests.tags.DapsTest;
 import eu.dataspace.connector.tests.tags.DcpTest;
+import eu.dataspace.connector.tests.tags.DockerTest;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Order;
@@ -38,9 +39,7 @@ public class ContractNegotiationManualApprovalTest {
 
     private static final String MDS_MANUAL_APPROVAL = "https://w3id.org/mobility-dataspace/2026/1/policy/ManualApproval";
 
-    @DapsTest
-    @Nested
-    class Daps extends Tests {
+    abstract class DapsSetup extends Tests {
 
         @RegisterExtension
         @Order(0)
@@ -62,14 +61,22 @@ public class ContractNegotiationManualApprovalTest {
         @Order(3)
         private static final MdsParticipant CONSUMER = MdsParticipantFactory.hashicorpVault("consumer", VAULT_EXTENSION, DAPS_EXTENSION, POSTGRES_EXTENSION);
 
-        protected Daps() {
+        protected DapsSetup() {
             super(PROVIDER, CONSUMER);
         }
     }
 
-    @DcpTest
+    @DapsTest
     @Nested
-    class Dcp extends Tests {
+    class Daps extends DapsSetup {
+    }
+
+    @DockerTest
+    @Nested
+    class DapsDocker extends DapsSetup {
+    }
+
+    abstract class DcpSetup extends Tests {
 
         @RegisterExtension
         @Order(0)
@@ -95,7 +102,7 @@ public class ContractNegotiationManualApprovalTest {
         @Order(3)
         private static final MdsParticipant CONSUMER = MdsParticipantFactory.hashicorpVaultDcp("consumer", VAULT_EXTENSION, POSTGRES_EXTENSION, IDENTITY_HUB, ISSUER.did());
 
-        protected Dcp() {
+        protected DcpSetup() {
             super(PROVIDER, CONSUMER);
         }
 
@@ -107,6 +114,16 @@ public class ContractNegotiationManualApprovalTest {
             IDENTITY_HUB.requestCredentialIssuance(PROVIDER.getId(), ISSUER.did().get());
             IDENTITY_HUB.requestCredentialIssuance(CONSUMER.getId(), ISSUER.did().get());
         }
+    }
+
+    @DcpTest
+    @Nested
+    class Dcp extends DcpSetup {
+    }
+
+    @DockerTest
+    @Nested
+    class DcpDocker extends DcpSetup {
     }
 
     abstract static class Tests {

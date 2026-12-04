@@ -8,12 +8,15 @@ import eu.dataspace.connector.tests.extensions.ObserverServerExtension;
 import eu.dataspace.connector.tests.extensions.PostgresqlExtension;
 import eu.dataspace.connector.tests.extensions.SovityDapsExtension;
 import eu.dataspace.connector.tests.extensions.VaultExtension;
+import eu.dataspace.connector.tests.runtime.RuntimeType;
 import eu.dataspace.connector.tests.tags.DapsTest;
 import eu.dataspace.connector.tests.tags.DcpTest;
+import eu.dataspace.connector.tests.tags.DockerTest;
 import jakarta.json.JsonValue;
 import org.eclipse.edc.connector.controlplane.contract.spi.types.negotiation.ContractNegotiationStates;
 import org.eclipse.edc.connector.controlplane.transfer.spi.types.TransferProcessStates;
 import org.eclipse.edc.spi.system.configuration.ConfigFactory;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Order;
@@ -29,9 +32,7 @@ import static org.awaitility.Awaitility.await;
 
 public class ObserverTest {
 
-    @DapsTest
-    @Nested
-    class Daps extends Tests {
+    abstract class DapsSetup extends Tests {
 
         @RegisterExtension
         @Order(0)
@@ -59,15 +60,23 @@ public class ObserverTest {
 
         private static final MdsParticipant CONSUMER = MdsParticipantFactory.hashicorpVault("consumer", VAULT_EXTENSION, DAPS_EXTENSION, POSTGRES_EXTENSION);
 
-        protected Daps() {
+        protected DapsSetup() {
             super(OBSERVER, PROVIDER, CONSUMER, OBSERVER_SERVER);
         }
 
     }
 
-    @DcpTest
+    @DapsTest
     @Nested
-    class Dcp extends Tests {
+    class Daps extends DapsSetup {
+    }
+
+    @DockerTest
+    @Nested
+    class DapsDocker extends DapsSetup {
+    }
+
+    abstract class DcpSetup extends Tests {
 
         @RegisterExtension
         @Order(0)
@@ -101,7 +110,7 @@ public class ObserverTest {
 
         private static final MdsParticipant CONSUMER = MdsParticipantFactory.hashicorpVaultDcp("consumer", VAULT_EXTENSION, POSTGRES_EXTENSION, IDENTITY_HUB, ISSUER.did());
 
-        protected Dcp() {
+        protected DcpSetup() {
             super(OBSERVER, PROVIDER, CONSUMER, OBSERVER_SERVER);
         }
 
@@ -117,6 +126,16 @@ public class ObserverTest {
         }
     }
 
+    @DcpTest
+    @Nested
+    class Dcp extends DcpSetup {
+    }
+
+    @DockerTest
+    @Nested
+    class DcpDocker extends DcpSetup {
+    }
+
     abstract static class Tests {
 
         private final MdsParticipant observer;
@@ -130,6 +149,17 @@ public class ObserverTest {
             this.consumer = consumer;
             this.provider = provider;
             this.observerServer = observerServer;
+        }
+
+        /**
+         * Provider and consumer are booted by each test, with its own observer configuration: shut them down even when
+         * the test fails, or the next tests could not bind their ports.
+         */
+        @AfterEach
+        void tearDown() {
+            observerServer.simulateUp();
+            provider.shutdown();
+            consumer.shutdown();
         }
 
         @Test
@@ -158,22 +188,27 @@ public class ObserverTest {
                     "baseUrl", "http://any"
             ));
 
-            consumer.requestAssetFrom(assetId, provider)
+            var consumerTransferProcessId = consumer.requestAssetFrom(assetId, provider)
                     .withTransferType("HttpData-PULL")
                     .execute();
+
+            consumer.awaitTransferToBeInState(consumerTransferProcessId, TransferProcessStates.STARTED);
 
             observerServer.waitForEvent(provider.getId(), "org.eclipse.edc.ContractNegotiationFinalized");
             observerServer.waitForEvent(consumer.getId(), "org.eclipse.edc.ContractNegotiationFinalized");
             observerServer.waitForEvent(provider.getId(), "org.eclipse.edc.TransferProcessStarted");
             observerServer.waitForEvent(consumer.getId(), "org.eclipse.edc.TransferProcessStarted");
 
-            var agreementId = provider.getTransferProcessesOnAsset(assetId).get(0).asJsonObject().getString("contractId");
+            // agreement ids differ between consumer and provider: retire the provider's one
+            var agreementId = provider.getTransferProcesses().stream()
+                    .map(JsonValue::asJsonObject)
+                    .filter(it -> it.getString("correlationId").equals(consumerTransferProcessId))
+                    .findFirst().orElseThrow()
+                    .getString("contractId");
 
             provider.retireAgreement(agreementId).statusCode(204);
 
             observerServer.waitForEvent(provider.getId(), "eu.dataspace.mds.ContractAgreementRetired");
-
-            shutdown(provider, consumer);
         }
 
         @Test
@@ -184,33 +219,28 @@ public class ObserverTest {
             configureObserverAndStart(provider, observerDatasetId);
             configureObserverAndStart(consumer, observerDatasetId);
 
-            try {
-                await().atMost(timeout).untilAsserted(() -> {
-                    var transferProcesses = observer.getTransferProcessesOnAsset(observerDatasetId);
-                    assertThat(transferProcesses).hasSizeGreaterThan(0).last().extracting(JsonValue::asJsonObject).satisfies(transfer ->
-                            assertThat(transfer.getString("state")).isEqualTo(TransferProcessStates.STARTED.name())
-                    );
-                });
-
-                observerServer.clearEvents();
-                observerServer.simulateDown();
-
-                var assetId = provider.createOffer(Map.of("type", "HttpData", "baseUrl", "http://any"));
-                consumer.requestAssetFrom(assetId, provider).withTransferType("HttpData-PULL").execute();
-
-                // give a moment for the failed dispatch to be stored, then assert it was NOT received
-                await().pollDelay(500, TimeUnit.MILLISECONDS).atMost(timeout).untilAsserted(() ->
-                        assertThat(observerServer.receivedEvents()).doesNotContain("org.eclipse.edc.ContractNegotiationFinalized")
+            await().atMost(timeout).untilAsserted(() -> {
+                var transferProcesses = observer.getTransferProcessesOnAsset(observerDatasetId);
+                assertThat(transferProcesses).hasSizeGreaterThan(0).last().extracting(JsonValue::asJsonObject).satisfies(transfer ->
+                        assertThat(transfer.getString("state")).isEqualTo(TransferProcessStates.STARTED.name())
                 );
+            });
 
-                observerServer.simulateUp();
+            observerServer.clearEvents();
+            observerServer.simulateDown();
 
-                observerServer.waitForEvent(provider.getId(), "org.eclipse.edc.ContractNegotiationFinalized");
-                observerServer.waitForEvent(provider.getId(), "org.eclipse.edc.TransferProcessStarted");
-            } finally {
-                observerServer.simulateUp();
-                shutdown(provider, consumer);
-            }
+            var assetId = provider.createOffer(Map.of("type", "HttpData", "baseUrl", "http://any"));
+            consumer.requestAssetFrom(assetId, provider).withTransferType("HttpData-PULL").execute();
+
+            // give a moment for the failed dispatch to be stored, then assert it was NOT received
+            await().pollDelay(500, TimeUnit.MILLISECONDS).atMost(timeout).untilAsserted(() ->
+                    assertThat(observerServer.receivedEvents()).doesNotContain("org.eclipse.edc.ContractNegotiationFinalized")
+            );
+
+            observerServer.simulateUp();
+
+            observerServer.waitForEvent(provider.getId(), "org.eclipse.edc.ContractNegotiationFinalized");
+            observerServer.waitForEvent(provider.getId(), "org.eclipse.edc.TransferProcessStarted");
         }
 
         @Test
@@ -253,8 +283,6 @@ public class ObserverTest {
                     .execute();
 
             observerServer.waitForEvent(provider.getId(), "org.eclipse.edc.ContractNegotiationFinalized");
-
-            shutdown(provider, consumer);
         }
 
         private String offerObserverDataset() {
@@ -278,13 +306,7 @@ public class ObserverTest {
                             "edc.mds.observer.transfer.profile", "HttpData-PULL",
                             "edc.mds.observer.retry.interval", "PT1S"
                     )))
-                    .beforeAll(null);
-        }
-
-        private void shutdown(MdsParticipant... participants) {
-            for (var participant : participants) {
-                participant.afterAll(null);
-            }
+                    .boot(RuntimeType.of(getClass()));
         }
 
     }
