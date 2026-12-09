@@ -9,7 +9,8 @@ these constraints with its own policy extensions, so no expression needs to be r
 function is registered in Java for a left operand, it always takes precedence over the CEL expressions for the same
 left operand, which are then never evaluated.
 
-The expressions cover the constraints that rely on the credentials presented through DCP:
+The expressions cover the constraints that rely on the credentials presented through DCP, the evaluation time and the
+manual approval of contract negotiations:
 
 | Constraint       | Left operand                                                       | Operators                                |
 |------------------|--------------------------------------------------------------------|------------------------------------------|
@@ -17,6 +18,7 @@ The expressions cover the constraints that rely on the credentials presented thr
 | `ParticipantId`  | `https://w3id.org/mobility-dataspace/2026/1/policy/ParticipantId`  | `eq`, `neq`, `isAnyOf`, `isNoneOf`       |
 | `Group`          | `https://w3id.org/mobility-dataspace/2026/1/policy/Group`          | `eq`, `isAnyOf`, `isAllOf`               |
 | `EvaluationTime` | `https://w3id.org/mobility-dataspace/2026/1/policy/EvaluationTime` | `eq`, `neq`, `lt`, `lteq`, `gt`, `gteq`  |
+| `ManualApproval` | `https://w3id.org/mobility-dataspace/2026/1/policy/ManualApproval` | `eq`                                     |
 
 See [Policy Definition](../usage/management_api/policy_definition.md#mds-policy-constraints) for the meaning of each
 constraint and how to use it in a policy.
@@ -49,8 +51,10 @@ POST <MANAGEMENT_URL>/v5/celexpressions
 Content-Type: application/json
 ```
 
-The six request bodies below register everything needed. Each expression is bound to the `catalog`,
-`contract.negotiation` and `transfer.process` scopes, and declares the operators it supports: a policy definition with
+The seven request bodies below register everything needed. Each expression is bound to the policy scopes where it is
+evaluated: `catalog`, `contract.negotiation` and `transfer.process`, or `approval.contract.negotiation` for
+`ManualApproval`. A constraint is ignored in the scopes none of its expressions is bound to. Each expression also
+declares the operators it supports: a policy definition with
 a constraint using an operator that no expression supports is rejected when it is created. When more than one
 expression is registered for the same left operand, the ones supporting the constraint's operator are evaluated, and
 all of them have to be satisfied.
@@ -227,6 +231,40 @@ right operand that is not a valid instant doesn't satisfy the constraint.
   "expression": "cel.bind(t, timestamp(this.rightOperand), this.operator == 'EQ' ? now == t : this.operator == 'NEQ' ? now != t : this.operator == 'LT' ? now < t : this.operator == 'LEQ' ? now <= t : this.operator == 'GT' ? now > t : now >= t)"
 }
 ```
+
+### ManualApproval
+
+Holds the provider's contract negotiations for manual approval. The expression is bound only to the
+`approval.contract.negotiation` scope, which EDC evaluates on a provider negotiation in `REQUESTED` state: there it is
+never satisfied, so the negotiation stays in `REQUESTED` until it is approved or rejected through the Management API,
+see [Manual Contract Negotiation Approval](../usage/mds_features/contract_negotiation_manual_approval_rejection.md). In
+the other scopes the constraint is ignored, so it doesn't prevent the consumer from seeing the offer in the catalog or
+from requesting it.
+
+The right operand is expected to be `true`, as in the MDS policy profile, but the expression doesn't check it: any
+`ManualApproval` constraint with the `eq` operator holds the negotiation.
+
+```json
+{
+  "@context": [
+    "https://w3id.org/edc/connector/management/v2"
+  ],
+  "@type": "CelExpression",
+  "@id": "mds-manual-approval",
+  "leftOperand": "https://w3id.org/mobility-dataspace/2026/1/policy/ManualApproval",
+  "description": "MDS ManualApproval: never satisfied when the provider evaluates the negotiation for approval, so the negotiation is held until it is approved or rejected",
+  "scopes": [
+    "approval.contract.negotiation"
+  ],
+  "supportedOperators": [
+    "EQ"
+  ],
+  "expression": "false"
+}
+```
+
+The deprecated `manualApproval` private property of contract definitions is not covered: use a contract policy with
+the `ManualApproval` constraint instead.
 
 ## Verify the Expressions
 
