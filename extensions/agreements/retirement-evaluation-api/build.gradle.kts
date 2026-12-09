@@ -18,5 +18,6 @@ dependencies {
     testImplementation(libs.edc.junit)
     testImplementation(libs.mockito.core)
     testImplementation(libs.rest.assured)
+    testImplementation(libs.rest.assured.json.path)
     testImplementation(testFixtures(libs.edc.jersey.core))
 }

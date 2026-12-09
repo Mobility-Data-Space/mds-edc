@@ -17,7 +17,7 @@ logging-house-client = "0.1.0-SNAPSHOT"
 mockito = "5.25.0"
 nimbus = "10.10"
 postgres = "42.7.15"
-rest-assured = "6.3.0"
+rest-assured = "7.0.0"
 swagger = "2.2.56"
 testcontainers = "2.0.5"
 testcontainers-keycloak = "4.4.0"
@@ -85,6 +85,7 @@ opentelemetry-instrumentation-annotations = { module = "io.opentelemetry.instrum
 parsson = { module = "org.eclipse.parsson:parsson", version = "1.1.9" }
 postgres = { module = "org.postgresql:postgresql", version.ref = "postgres" }
 rest-assured = { module = "io.rest-assured:rest-assured", version.ref = "rest-assured" }
+rest-assured-json-path = { module = "io.rest-assured:json-path-gpath", version.ref = "rest-assured" }
 swagger-annotations = { module = "io.swagger.core.v3:swagger-annotations", version.ref = "swagger" }
 swagger-jaxrs2-jakarta = { module = "io.swagger.core.v3:swagger-jaxrs2-jakarta", version.ref = "swagger" }
 testcontainers-junit-jupiter = { module = "org.testcontainers:testcontainers-junit-jupiter", version.ref = "testcontainers" }
