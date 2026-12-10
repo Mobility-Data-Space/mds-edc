@@ -2,14 +2,18 @@ package eu.dataspace.connector.tests.feature;
 
 import tools.jackson.databind.ObjectMapper;
 import com.github.tomakehurst.wiremock.WireMockServer;
+import eu.dataspace.connector.tests.MdsDataPlane;
 import eu.dataspace.connector.tests.MdsParticipant;
 import eu.dataspace.connector.tests.MdsParticipantFactory;
 import eu.dataspace.connector.tests.Wallet;
 import eu.dataspace.connector.tests.extensions.IssuerExtension;
 import eu.dataspace.connector.tests.extensions.PostgresqlExtension;
+import eu.dataspace.connector.tests.extensions.SignalingAuthorizationServerExtension;
 import eu.dataspace.connector.tests.extensions.SovityDapsExtension;
 import eu.dataspace.connector.tests.extensions.VaultExtension;
 import eu.dataspace.connector.tests.tags.DapsTest;
+import eu.dataspace.connector.tests.tags.DataPlaneStandaloneDockerTest;
+import eu.dataspace.connector.tests.tags.DataPlaneStandaloneTest;
 import eu.dataspace.connector.tests.tags.DcpTest;
 import eu.dataspace.connector.tests.tags.DockerTest;
 import jakarta.json.Json;
@@ -158,6 +162,83 @@ class ManagementApiTransferTest {
     @DockerTest
     @Nested
     class DcpDocker extends DcpSetup {
+    }
+
+    /**
+     * DCP control planes without embedded data plane, whose transfers are run by standalone data planes
+     * ({@code data-plane-standalone} launcher), talking to them through the Data Plane Signaling API.
+     */
+    abstract class DcpStandaloneDataPlaneSetup extends Tests {
+
+        @RegisterExtension
+        @Order(0)
+        private static final VaultExtension VAULT_EXTENSION = new VaultExtension();
+
+        @RegisterExtension
+        @Order(0)
+        private static final PostgresqlExtension POSTGRES_EXTENSION = new PostgresqlExtension("issuer", "wallet", "consumer", "provider", "provider_dataplane", "consumer_dataplane");
+
+        @RegisterExtension
+        @Order(1)
+        private static final IssuerExtension ISSUER = new IssuerExtension(POSTGRES_EXTENSION, VAULT_EXTENSION);
+
+        @RegisterExtension
+        @Order(1)
+        private static final SignalingAuthorizationServerExtension AUTHORIZATION_SERVER = new SignalingAuthorizationServerExtension();
+
+        @RegisterExtension
+        @Order(2)
+        private static final Wallet IDENTITY_HUB = MdsParticipantFactory.wallet(POSTGRES_EXTENSION, VAULT_EXTENSION, "consumer", "provider");
+
+        @RegisterExtension
+        @Order(4)
+        private static final MdsParticipant PROVIDER = MdsParticipantFactory.hashicorpVaultDcpControlPlane("provider", VAULT_EXTENSION, POSTGRES_EXTENSION, IDENTITY_HUB, ISSUER.did());
+
+        @RegisterExtension
+        @Order(4)
+        private static final MdsParticipant CONSUMER = MdsParticipantFactory.hashicorpVaultDcpControlPlane("consumer", VAULT_EXTENSION, POSTGRES_EXTENSION, IDENTITY_HUB, ISSUER.did());
+
+        @RegisterExtension
+        @Order(5)
+        private static final MdsDataPlane PROVIDER_DATA_PLANE = new MdsDataPlane("provider_dataplane", PROVIDER, VAULT_EXTENSION, POSTGRES_EXTENSION, AUTHORIZATION_SERVER);
+
+        @RegisterExtension
+        @Order(5)
+        private static final MdsDataPlane CONSUMER_DATA_PLANE = new MdsDataPlane("consumer_dataplane", CONSUMER, VAULT_EXTENSION, POSTGRES_EXTENSION, AUTHORIZATION_SERVER);
+
+        protected DcpStandaloneDataPlaneSetup() {
+            super(PROVIDER, CONSUMER);
+        }
+
+        @Test
+        void shouldRejectUnauthenticatedSignalingOnDataFlows() {
+            given()
+                    .contentType("application/json")
+                    .body(Map.of("reason", "any"))
+                    .when()
+                    .post(PROVIDER_DATA_PLANE.getSignalingEndpoint() + "/any-flow-id/terminate")
+                    .then()
+                    .statusCode(401);
+        }
+
+        @BeforeAll
+        static void setUp() {
+            ISSUER.registerAttestationAndCredentialDefinition();
+            ISSUER.registerHolder(PROVIDER.getId(), PROVIDER.getName());
+            ISSUER.registerHolder(CONSUMER.getId(), CONSUMER.getName());
+            IDENTITY_HUB.requestCredentialIssuance(PROVIDER.getId(), ISSUER.did().get());
+            IDENTITY_HUB.requestCredentialIssuance(CONSUMER.getId(), ISSUER.did().get());
+        }
+    }
+
+    @DataPlaneStandaloneTest
+    @Nested
+    class DcpStandaloneDataPlane extends DcpStandaloneDataPlaneSetup {
+    }
+
+    @DataPlaneStandaloneDockerTest
+    @Nested
+    class DcpStandaloneDataPlaneDocker extends DcpStandaloneDataPlaneSetup {
     }
 
     abstract static class Tests {

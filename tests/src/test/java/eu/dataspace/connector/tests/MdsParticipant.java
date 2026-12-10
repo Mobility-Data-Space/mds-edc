@@ -60,6 +60,7 @@ import static org.eclipse.edc.util.io.Ports.getFreePort;
 public class MdsParticipant extends Participant implements BeforeAllCallback, AfterAllCallback, BeforeEachCallback, AfterEachCallback {
 
     private final LazySupplier<Integer> eventReceiverPort = new LazySupplier<>(Ports::getFreePort);
+    private final LazySupplier<Integer> signalingPort = new LazySupplier<>(Ports::getFreePort);
     private final LazySupplier<URI> stsEndpoint = new LazySupplier<>(() -> URI.create("http://localhost:" + getFreePort() + "/sts"));
     private final String managementAuthKey = UUID.randomUUID().toString();
     private WireMockServer eventReceiver;
@@ -147,7 +148,7 @@ public class MdsParticipant extends Participant implements BeforeAllCallback, Af
                 entry("web.http.path", "/api"),
                 entry("web.http.port", getFreePort() + ""),
                 entry("web.http.signaling.path", "/signaling"),
-                entry("web.http.signaling.port", getFreePort() + ""),
+                entry("web.http.signaling.port", signalingPort.get() + ""),
                 entry("web.http.management.path", controlPlaneManagement.get().getPath()),
                 entry("web.http.management.port", controlPlaneManagement.get().getPort() + ""),
                 entry("web.http.management.auth.type", "tokenbased"),
@@ -184,6 +185,21 @@ public class MdsParticipant extends Participant implements BeforeAllCallback, Af
         }
 
         return config;
+    }
+
+    /**
+     * The control plane signaling API, that the data planes call back.
+     */
+    public URI getSignalingEndpoint() {
+        return URI.create("http://localhost:%d/signaling".formatted(signalingPort.get()));
+    }
+
+    public URI getManagementEndpoint() {
+        return controlPlaneManagement.get();
+    }
+
+    public String getManagementAuthKey() {
+        return managementAuthKey;
     }
 
     /**

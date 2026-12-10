@@ -1,5 +1,6 @@
 package eu.dataspace.connector.tests.feature;
 
+import eu.dataspace.connector.tests.Crypto;
 import eu.dataspace.connector.tests.MdsParticipant;
 import eu.dataspace.connector.tests.MdsParticipantFactory;
 import eu.dataspace.connector.tests.Wallet;
@@ -9,16 +10,19 @@ import eu.dataspace.connector.tests.extensions.VaultExtension;
 import eu.dataspace.connector.tests.runtime.DockerTestRuntime;
 import eu.dataspace.connector.tests.tags.DockerTest;
 import org.eclipse.edc.spi.system.configuration.Config;
+import org.eclipse.edc.spi.system.configuration.ConfigFactory;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import static java.util.Map.entry;
 import static java.util.stream.Collectors.toSet;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
@@ -45,6 +49,11 @@ class DockerImagesTest {
             "SQL Data Source Store",
             "Sql AccessTokenData Store",
             "SQL Observer Event Store"
+    );
+    private static final List<String> DATA_PLANE_STORE_EXTENSIONS = List.of(
+            // :extensions:data-plane:sql
+            "Sql Data Plane Store",
+            "Sql AccessTokenData Store"
     );
     private static final List<String> WALLET_EXTENSIONS = List.of(
             // libs.edc.identityhub.feature.sql.bom
@@ -166,6 +175,58 @@ class DockerImagesTest {
                 var extensions = initializedExtensions(runtime);
                 assertThat(extensions).containsAll(VAULT_EXTENSIONS);
                 assertThat(extensions).containsAll(WALLET_EXTENSIONS);
+            } finally {
+                runtime.shutdown();
+            }
+        }
+    }
+
+    @Nested
+    class DataPlane {
+
+        @RegisterExtension
+        @Order(0)
+        private static final VaultExtension VAULT = new VaultExtension();
+
+        @RegisterExtension
+        @Order(1)
+        private static final PostgresqlExtension POSTGRES = new PostgresqlExtension("dataplane");
+
+        @Test
+        void mustInitializeDataPlaneExtensions() {
+            var name = "dataplane";
+            var keyPair = Crypto.generateKeyPair();
+            Map.of(
+                    "signaling-client-secret", "secret",
+                    "controlplane-client-secret", "secret",
+                    "private-key-alias", Crypto.encode(keyPair.getPrivate()),
+                    "public-key-alias", Crypto.encode(keyPair.getPublic())
+            ).forEach((key, value) -> VAULT.storeSecret(name, key, value));
+            // no control plane management url: the data plane doesn't register itself, so it boots alone
+            var config = ConfigFactory.fromMap(Map.ofEntries(
+                            entry("edc.component.id", name),
+                            entry("edc.participant.id", "provider"),
+                            entry("edc.participant.context.id", "provider"),
+                            entry("edc.transfer.proxy.token.signer.privatekey.alias", "private-key-alias"),
+                            entry("edc.transfer.proxy.token.verifier.publickey.alias", "public-key-alias"),
+                            entry("edc.dataplane.signaling.oauth2.token.url", "http://localhost/token"),
+                            entry("edc.dataplane.signaling.oauth2.jwks.url", "http://localhost/jwks"),
+                            entry("edc.dataplane.signaling.oauth2.issuer", "http://localhost"),
+                            entry("edc.dataplane.signaling.oauth2.client.secret.alias", "signaling-client-secret"),
+                            entry("edc.dataplane.controlplane.id", "provider"),
+                            entry("edc.dataplane.controlplane.oauth2.client.secret.alias", "controlplane-client-secret"),
+                            entry("edc.dataplane.controlplane.signaling.url", "http://localhost/signaling")
+                    ))
+                    .merge(VAULT.getConfig(name))
+                    .merge(POSTGRES.getConfig(name));
+
+            var runtime = launcher("data-plane-standalone", config);
+            try {
+                runtime.boot();
+
+                var extensions = initializedExtensions(runtime);
+                assertThat(extensions).containsAll(VAULT_EXTENSIONS);
+                assertThat(extensions).containsAll(DATA_PLANE_STORE_EXTENSIONS);
             } finally {
                 runtime.shutdown();
             }
