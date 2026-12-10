@@ -35,6 +35,7 @@ dependencies {
     testCompileOnly(project(":launchers:connector-vault-postgresql"))
     testCompileOnly(project(":launchers:connector-vault-postgresql-dcp"))
     testCompileOnly(project(":launchers:wallet"))
+    testCompileOnly(project(":launchers:data-plane-standalone"))
 
     testFixturesApi(libs.bouncycastle.bcpkix)
     testFixturesApi(libs.nimbus.jwt)
@@ -46,6 +47,6 @@ tasks.test {
 
 tasks.named("slowTests") {
     // the distributions the docker images are built from
-    listOf("connector-inmemory", "connector-inmemory-dcp", "connector-vault-postgresql", "connector-vault-postgresql-dcp", "wallet")
+    listOf("connector-inmemory", "connector-inmemory-dcp", "connector-vault-postgresql", "connector-vault-postgresql-dcp", "data-plane-standalone", "wallet")
         .forEach { dependsOn(":launchers:$it:distTar") }
 }

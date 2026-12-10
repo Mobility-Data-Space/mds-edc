@@ -4,6 +4,7 @@ import org.eclipse.edc.junit.extensions.EmbeddedRuntime;
 import org.eclipse.edc.spi.system.SystemExtension;
 import org.eclipse.edc.spi.system.configuration.Config;
 
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +22,10 @@ public class EmbeddedTestRuntime implements TestRuntime {
 
     public EmbeddedTestRuntime(String name, String module) {
         this.runtime = new EmbeddedRuntime(name, module);
+    }
+
+    public EmbeddedTestRuntime(String name, URL[] classpath) {
+        this.runtime = new EmbeddedRuntime(name, classpath);
     }
 
     @Override

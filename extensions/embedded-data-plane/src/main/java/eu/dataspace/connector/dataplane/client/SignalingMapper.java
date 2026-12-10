@@ -1,5 +1,6 @@
 package eu.dataspace.connector.dataplane.client;
 
+import eu.dataspace.connector.dataplane.signaling.DataFlowMappings;
 import org.eclipse.edc.connector.controlplane.asset.spi.index.AssetIndex;
 import org.eclipse.edc.connector.dataplane.spi.DataFlowStates;
 import org.eclipse.edc.controlplane.DataAddress;
@@ -10,14 +11,15 @@ import org.eclipse.edc.signaling.domain.DspDataAddress;
 import org.eclipse.edc.spi.result.Result;
 import org.eclipse.edc.spi.types.domain.transfer.DataFlowProvisionMessage;
 import org.eclipse.edc.spi.types.domain.transfer.DataFlowStartMessage;
-import org.eclipse.edc.spi.types.domain.transfer.FlowType;
-import org.eclipse.edc.spi.types.domain.transfer.TransferType;
 
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
+import static eu.dataspace.connector.dataplane.signaling.DataFlowMappings.SIGNALING_DATASPACE_CONTEXT;
+import static eu.dataspace.connector.dataplane.signaling.DataFlowMappings.transferType;
+import static eu.dataspace.connector.dataplane.signaling.DataFlowMappings.withResolvedSecret;
 import static java.util.Map.entry;
 import static java.util.Optional.ofNullable;
 import static java.util.stream.Collectors.toMap;
@@ -25,12 +27,6 @@ import static org.eclipse.edc.signaling.domain.DspDataAddress.DSP_DATA_ADDRESS_E
 import static org.eclipse.edc.spi.constants.CoreConstants.EDC_NAMESPACE;
 
 public final class SignalingMapper {
-
-    public static final String SIGNALING_DATASPACE_CONTEXT = EDC_NAMESPACE + "dataspaceContext";
-
-    // DataAddress.EDC_DATA_ADDRESS_SECRET was removed in EDC 1.0.0; preserves the pre-1.0 inline-secret property key
-    // that the data sink factories still read (e.g. S3DataSinkFactory).
-    private static final String EDC_DATA_ADDRESS_SECRET = EDC_NAMESPACE + "secret";
 
     private SignalingMapper() {
     }
@@ -70,7 +66,7 @@ public final class SignalingMapper {
                                     return metadata;
                                 }
                             })
-                            .map(it -> toDataAddress(it, message.getProfile())).ifPresent(builder::sourceDataAddress);
+                            .map(it -> DataFlowMappings.toDataAddress(it, message.getProfile())).ifPresent(builder::sourceDataAddress);
 
                     return builder.build();
                 });
@@ -98,23 +94,11 @@ public final class SignalingMapper {
                     // embedded inline so the fully-resolved address travels to the provider in the TransferRequestMessage.
                     ofNullable(message.getMetadata())
                             .filter(metadata -> !metadata.isEmpty())
-                            .map(metadata -> withResolvedSecret(toDataAddress(metadata, message.getProfile()), secretResolver))
+                            .map(metadata -> withResolvedSecret(DataFlowMappings.toDataAddress(metadata, message.getProfile()), secretResolver))
                             .ifPresent(builder::destination);
 
                     return builder.build();
                 });
-    }
-
-    /**
-     * Resolves the data address {@code keyName} through the given resolver (the local vault) and, when a secret is
-     * found, embeds it inline as {@link #EDC_DATA_ADDRESS_SECRET} so the destination carries its credentials to the
-     * provider. Addresses without a {@code keyName} (e.g. a plain HttpData endpoint) are returned unchanged.
-     */
-    private static DataAddress withResolvedSecret(DataAddress dataAddress, Function<String, String> secretResolver) {
-        return ofNullable(dataAddress.getStringProperty(DataAddress.SIMPLE_KEY_NAME))
-                .map(secretResolver)
-                .map(secret -> dataAddress.toBuilder().property(EDC_DATA_ADDRESS_SECRET, secret).build())
-                .orElse(dataAddress);
     }
 
     /**
@@ -148,19 +132,6 @@ public final class SignalingMapper {
 
 
     /**
-     * Converts a protocol {@link DspDataAddress} to a legacy {@link DataAddress}.
-     */
-    public static DataAddress toDataAddress(Map<String, Object> metadata, String transferType) {
-        var type = metadata.getOrDefault(EDC_NAMESPACE + "type", transferType.split("-")[0]);
-        var builder = DataAddress.Builder.newInstance()
-                .type(type.toString());
-
-        metadata.forEach((key, value) -> builder.property(key, value.toString()));
-
-        return builder.build();
-    }
-
-    /**
      * Converts a legacy {@link DataAddress} to a protocol {@link DspDataAddress}.
      */
     public static DspDataAddress toDspDataAddress(DataAddress dataAddress) {
@@ -192,27 +163,6 @@ public final class SignalingMapper {
             case TERMINATED, FAILED, DEPROVISIONING, DEPROVISION_REQUESTED, DEPROVISIONED, DEPROVISION_FAILED ->
                     "TERMINATED";
         };
-    }
-
-    /**
-     * Parses the combined Data Plane Signaling {@code transferType} string (e.g. {@code "HttpData-PULL"} or
-     * {@code "HttpData-PULL-HttpData"}) into a framework {@link TransferType}.
-     */
-    public static Result<TransferType> transferType(String transferType) {
-        if (transferType == null || transferType.isBlank()) {
-            return Result.failure("transferType must not be empty");
-        }
-        var tokens = transferType.split("-");
-        if (tokens.length < 2) {
-            return Result.failure("Invalid transferType '%s': expected '<destinationType>-<PULL|PUSH>[-<responseChannel>]'".formatted(transferType));
-        }
-        FlowType flowType;
-        try {
-            flowType = FlowType.valueOf(tokens[1]);
-        } catch (IllegalArgumentException e) {
-            return Result.failure("Invalid flow type in transferType '%s': %s".formatted(transferType, tokens[1]));
-        }
-        return Result.success(new TransferType(tokens[0], flowType));
     }
 
     /**

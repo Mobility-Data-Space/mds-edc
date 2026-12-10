@@ -6,12 +6,17 @@ import eu.dataspace.connector.tests.extensions.VaultExtension;
 import eu.dataspace.connector.tests.runtime.EmbeddedTestRuntime;
 import eu.dataspace.connector.tests.runtime.RuntimeType;
 import eu.dataspace.connector.tests.runtime.TestRuntime;
+import org.eclipse.edc.junit.extensions.ClasspathReader;
 import org.eclipse.edc.junit.utils.LazySupplier;
 import org.eclipse.edc.spi.system.ServiceExtension;
 import org.eclipse.edc.spi.system.configuration.Config;
 import org.eclipse.edc.spi.system.configuration.ConfigFactory;
 
+import java.net.URL;
+import java.util.Arrays;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.BiFunction;
 
 public interface MdsParticipantFactory {
 
@@ -30,6 +35,30 @@ public interface MdsParticipantFactory {
                 .build();
     }
 
+    /**
+     * A DCP connector without its embedded data plane: its transfers are run by standalone data planes, that register
+     * themselves (see {@link MdsDataPlane}). It always runs embedded, as the connector images embed the data plane.
+     */
+    static MdsParticipant hashicorpVaultDcpControlPlane(String name, VaultExtension vault, PostgresqlExtension postgres, Wallet wallet, LazySupplier<String> issuerDid) {
+        return hashicorpVaultDcp(name, vault, postgres, wallet, issuerDid, (type, launcher) -> {
+            var classpath = Arrays.stream(ClasspathReader.classpathFor(":launchers:" + launcher))
+                    .filter(url -> !isDataPlaneModule(url))
+                    .toArray(URL[]::new);
+            return new EmbeddedTestRuntime(name, classpath)
+                    .configurationProvider(() -> ConfigFactory.fromMap(Map.of(
+                            "edc.feature.persistence", "postgres",
+                            "edc.feature.vault", "hashicorp"
+                    )));
+        });
+    }
+
+    private static boolean isDataPlaneModule(URL url) {
+        var path = url.getPath();
+        var dataPlaneLibraries = Set.of("data-plane-spi", "data-plane-util", "aws-spi", "data-plane-kafka-spi");
+        return path.contains("/extensions/embedded-data-plane/") ||
+                (path.contains("/extensions/data-plane/") && dataPlaneLibraries.stream().noneMatch(library -> path.contains("/" + library + "/")));
+    }
+
     static MdsParticipant hashicorpVault(String name, VaultExtension vault, SovityDapsExtension daps, PostgresqlExtension postgres) {
         return MdsParticipant.Builder.newInstance()
                 .id(name)
@@ -46,13 +75,18 @@ public interface MdsParticipantFactory {
     }
 
     static MdsParticipant hashicorpVaultDcp(String name, VaultExtension vault, PostgresqlExtension postgres, Wallet wallet, LazySupplier<String> issuerDid) {
+        return hashicorpVaultDcp(name, vault, postgres, wallet, issuerDid, (type, launcher) -> vaultPostgresqlRuntime(type, name, launcher));
+    }
+
+    private static MdsParticipant hashicorpVaultDcp(String name, VaultExtension vault, PostgresqlExtension postgres, Wallet wallet, LazySupplier<String> issuerDid,
+                                                    BiFunction<RuntimeType, String, TestRuntime> runtime) {
         var did = wallet.didFor(name).get();
         var stsClientSecretAlias = did + "-sts-client-secret";
 
         return MdsParticipant.Builder.newInstance()
                 .id(did)
                 .name(name)
-                .runtime((participant, type) -> vaultPostgresqlRuntime(type, name, "connector-vault-postgresql-dcp")
+                .runtime((participant, type) -> runtime.apply(type, "connector-vault-postgresql-dcp")
                         .configurationProvider(participant::getConfiguration)
                         .configurationProvider(() -> vault.getConfig(name))
                         .configurationProvider(() -> ConfigFactory.fromMap(Map.ofEntries(
@@ -95,7 +129,7 @@ public interface MdsParticipantFactory {
      * their start script, that the Docker image goes through but embedded runtimes don't: select them here for the
      * latter, so that the Docker runtimes keep verifying the image's own defaults.
      */
-    private static TestRuntime vaultPostgresqlRuntime(RuntimeType type, String name, String launcher) {
+    static TestRuntime vaultPostgresqlRuntime(RuntimeType type, String name, String launcher) {
         var runtime = TestRuntime.create(type, name, launcher);
         if (type == RuntimeType.EMBEDDED) {
             runtime.configurationProvider(() -> ConfigFactory.fromMap(Map.of(

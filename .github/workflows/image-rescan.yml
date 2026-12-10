@@ -19,5 +19,6 @@ jobs:
           "mobility-data-space/mds-edc/connector-inmemory-dcp",
           "mobility-data-space/mds-edc/connector-vault-postgresql",
           "mobility-data-space/mds-edc/connector-vault-postgresql-dcp",
+          "mobility-data-space/mds-edc/data-plane-standalone",
           "mobility-data-space/mds-edc/wallet"
         ]

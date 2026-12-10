@@ -1,5 +1,6 @@
 package eu.dataspace.connector.dataplane.controller;
 
+import eu.dataspace.connector.dataplane.signaling.DataFlowMappings;
 import org.eclipse.edc.connector.controlplane.dataplane.spi.DataPlaneSelectorService;
 import org.eclipse.edc.connector.controlplane.dataplane.spi.instance.DataPlaneInstance;
 import org.eclipse.edc.connector.dataplane.spi.edr.EndpointDataReferenceServiceRegistry;
@@ -17,17 +18,9 @@ import org.eclipse.edc.spi.system.health.HealthCheckService;
 import org.eclipse.edc.spi.system.health.LivenessProvider;
 import org.eclipse.edc.spi.system.health.ReadinessProvider;
 import org.eclipse.edc.spi.system.health.StartupStatusProvider;
-import org.eclipse.edc.spi.types.domain.transfer.FlowType;
-import org.jetbrains.annotations.NotNull;
 
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.stream.Stream;
-
-import static java.util.stream.Collectors.toSet;
-import static org.eclipse.edc.spi.types.domain.transfer.FlowType.PULL;
-import static org.eclipse.edc.spi.types.domain.transfer.FlowType.PUSH;
 
 @Extension(DataplaneSelfRegistrationExtension.NAME)
 public class DataplaneSelfRegistrationExtension implements ServiceExtension {
@@ -66,10 +59,7 @@ public class DataplaneSelfRegistrationExtension implements ServiceExtension {
 
     @Override
     public void start() {
-        var transferTypes = Stream.concat(
-                toTransferTypes(PULL, endpointDataReferenceServiceRegistry.supportedDestinationTypes(), endpointDataReferenceServiceRegistry.supportedResponseTypes()),
-                toTransferTypes(PUSH, pipelineService.supportedSinkTypes(), endpointDataReferenceServiceRegistry.supportedResponseTypes())
-        );
+        var transferTypes = DataFlowMappings.supportedTransferTypes(pipelineService, endpointDataReferenceServiceRegistry);
 
         var participantContext = participantContextSupplier.get().orElseThrow(f -> new EdcException("Cannot load participant context: " + f.getFailureDetail()));
 
@@ -79,7 +69,7 @@ public class DataplaneSelfRegistrationExtension implements ServiceExtension {
                 .participantContextId(participantContext.getId())
                 .allowedSourceTypes(pipelineService.supportedSourceTypes())
                 .allowedSourceTypes(resourceDefinitionGeneratorManager.sourceTypes())
-                .allowedTransferTypes(transferTypes.collect(toSet()))
+                .allowedTransferTypes(transferTypes)
                 .destinationProvisionTypes(resourceDefinitionGeneratorManager.destinationTypes())
                 .build();
 
@@ -109,11 +99,6 @@ public class DataplaneSelfRegistrationExtension implements ServiceExtension {
                     .onFailure(failure -> context.getMonitor().severe("error during data plane de-registration. %s: %s"
                             .formatted(failure.getReason(), failure.getFailureDetail())));
         }
-    }
-
-    private @NotNull Stream<String> toTransferTypes(FlowType pull, Set<String> types, Set<String> responseTypes) {
-        var transferTypes = types.stream().map(it -> "%s-%s".formatted(it, pull));
-        return Stream.concat(transferTypes, responseTypes.stream().flatMap(responseType -> types.stream().map(it -> "%s-%s-%s".formatted(it, pull, responseType))));
     }
 
     private class DataPlaneHealthCheck implements LivenessProvider, ReadinessProvider, StartupStatusProvider {

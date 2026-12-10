@@ -18,7 +18,7 @@ jobs:
       packages: read
     strategy:
       matrix:
-        target: [build, daps, dcp, docker, tck]
+        target: [build, daps, dcp, docker, tck, data-plane-standalone, data-plane-standalone-docker]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -97,6 +97,7 @@ jobs:
           - connector-inmemory-dcp
           - connector-vault-postgresql
           - connector-vault-postgresql-dcp
+          - data-plane-standalone
           - wallet
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
