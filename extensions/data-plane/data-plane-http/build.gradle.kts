@@ -14,6 +14,7 @@ dependencies {
     testImplementation(libs.edc.runtime.core)
     testImplementation(libs.edc.json.ld)
     testImplementation(libs.rest.assured)
+    testImplementation(libs.rest.assured.json.path)
     testImplementation(libs.wiremock)
 
     testImplementation(testFixtures(project(":extensions:data-plane:data-plane-spi")))

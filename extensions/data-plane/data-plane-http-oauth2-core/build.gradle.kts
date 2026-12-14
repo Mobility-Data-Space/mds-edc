@@ -11,6 +11,7 @@ dependencies {
     implementation(libs.edc.core.lib)
 
     testImplementation(libs.rest.assured)
+    testImplementation(libs.rest.assured.json.path)
 }
 
 

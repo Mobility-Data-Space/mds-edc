@@ -23,6 +23,7 @@ dependencies {
     testImplementation(libs.keycloak.admin.client)
     testImplementation(libs.wiremock)
     testImplementation(libs.rest.assured)
+    testImplementation(libs.rest.assured.json.path)
     testImplementation(libs.postgres)
     testImplementation(libs.testcontainers.localstack)
     testImplementation(libs.testcontainers.kafka)
