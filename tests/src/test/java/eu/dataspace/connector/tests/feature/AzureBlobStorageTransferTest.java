@@ -14,6 +14,7 @@ import eu.dataspace.connector.tests.extensions.SovityDapsExtension;
 import eu.dataspace.connector.tests.extensions.VaultExtension;
 import eu.dataspace.connector.tests.tags.DapsTest;
 import eu.dataspace.connector.tests.tags.DcpTest;
+import eu.dataspace.connector.tests.tags.DockerTest;
 import jakarta.json.JsonObject;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Nested;
@@ -35,9 +36,7 @@ public class AzureBlobStorageTransferTest {
     private static final AzuriteExtension.Account CONSUMER_AZURITE_ACCOUNT = new AzuriteExtension.Account("consumer", "key1");
     private static final AzuriteExtension.Account PROVIDER_AZURITE_ACCOUNT = new AzuriteExtension.Account("provider", "key2");
 
-    @DapsTest
-    @Nested
-    class Daps extends Tests {
+    abstract class DapsSetup extends Tests {
 
         @RegisterExtension
         @Order(0)
@@ -65,14 +64,22 @@ public class AzureBlobStorageTransferTest {
         private static final MdsParticipant CONSUMER = MdsParticipantFactory.hashicorpVault("consumer", VAULT_EXTENSION, DAPS_EXTENSION, POSTGRES_EXTENSION)
                 .configurationProvider(AZURITE_EXTENSION::getConfig);
 
-        protected Daps() {
+        protected DapsSetup() {
             super(PROVIDER, CONSUMER, AZURITE_EXTENSION);
         }
     }
 
-    @DcpTest
+    @DapsTest
     @Nested
-    class Dcp extends Tests {
+    class Daps extends DapsSetup {
+    }
+
+    @DockerTest
+    @Nested
+    class DapsDocker extends DapsSetup {
+    }
+
+    abstract class DcpSetup extends Tests {
 
         @RegisterExtension
         @Order(0)
@@ -104,7 +111,7 @@ public class AzureBlobStorageTransferTest {
         private static final MdsParticipant CONSUMER = MdsParticipantFactory.hashicorpVaultDcp("consumer", VAULT_EXTENSION, POSTGRES_EXTENSION, IDENTITY_HUB, ISSUER.did())
                 .configurationProvider(AZURITE_EXTENSION::getConfig);
 
-        protected Dcp() {
+        protected DcpSetup() {
             super(PROVIDER, CONSUMER, AZURITE_EXTENSION);
         }
 
@@ -116,6 +123,16 @@ public class AzureBlobStorageTransferTest {
             IDENTITY_HUB.requestCredentialIssuance(PROVIDER.getId(), ISSUER.did().get());
             IDENTITY_HUB.requestCredentialIssuance(CONSUMER.getId(), ISSUER.did().get());
         }
+    }
+
+    @DcpTest
+    @Nested
+    class Dcp extends DcpSetup {
+    }
+
+    @DockerTest
+    @Nested
+    class DcpDocker extends DcpSetup {
     }
 
     abstract static class Tests {

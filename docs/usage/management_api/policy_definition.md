@@ -235,7 +235,6 @@ Defined by the [MDS ODRL Profile](https://w3id.org/mobility-dataspace/2026/1/pol
 `https://w3id.org/mobility-dataspace/2026/1/policy/ManualApproval`: the provider approves the contract negotiation by
 hand. When the contract policy has a permission with this constraint, the provider connector holds every negotiation
 for the offer in `REQUESTED` state until it is [manually approved or rejected](../mds_features/contract_negotiation_manual_approval_rejection.md).
-Requires `edc.negotiation.approval.enabled=true` on the provider connector.
 
 Only the `eq` operator with the right operand `"true"` (a string) is allowed. A constraint that does not follow it
 holds the negotiation as well, and fails the policy definition validation.

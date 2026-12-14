@@ -64,7 +64,7 @@ class ManualApprovalValidatorTest {
 
     private ApprovalContractNegotiationPolicyContext context(ContractDefinition contractDefinition) {
         return new ApprovalContractNegotiationPolicyContext("participantContextId",
-                new ParticipantAgent("any", emptyMap(), emptyMap()), null, contractDefinition);
+                new ParticipantAgent("any", emptyMap(), emptyMap()), () -> null, () -> contractDefinition);
     }
 
     private ContractDefinition contractDefinition(Map<String, Object> privateProperties) {

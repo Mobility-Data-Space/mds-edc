@@ -6,30 +6,22 @@ import eu.dataspace.connector.tests.Wallet;
 import eu.dataspace.connector.tests.extensions.PostgresqlExtension;
 import eu.dataspace.connector.tests.extensions.SovityDapsExtension;
 import eu.dataspace.connector.tests.extensions.VaultExtension;
+import eu.dataspace.connector.tests.runtime.DockerTestRuntime;
 import eu.dataspace.connector.tests.tags.DockerTest;
-import org.eclipse.edc.junit.extensions.EmbeddedRuntime;
 import org.eclipse.edc.spi.system.configuration.Config;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.wait.strategy.Wait;
-import org.testcontainers.images.builder.ImageFromDockerfile;
 
-import java.io.File;
-import java.net.URL;
-import java.time.Duration;
 import java.util.List;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import static java.util.concurrent.TimeUnit.MINUTES;
 import static java.util.stream.Collectors.toSet;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
-import static org.eclipse.edc.junit.testfixtures.TestUtils.findBuildRoot;
 
 /**
  * Boots the published Docker images with the configuration of the embedded tests, and verifies that they bundle the
@@ -66,15 +58,21 @@ class DockerImagesTest {
 
         @Test
         void shouldBoot() {
-            try (var runtime = launcher("connector-inmemory", CONNECTOR.getConfiguration())) {
-                assertThatNoException().isThrownBy(runtime::start);
+            var runtime = launcher("connector-inmemory", CONNECTOR.getConfiguration());
+            try {
+                assertThatNoException().isThrownBy(runtime::boot);
+            } finally {
+                runtime.shutdown();
             }
         }
 
         @Test
         void shouldBootDcp() {
-            try (var runtime = launcher("connector-inmemory-dcp", CONNECTOR.getConfiguration())) {
-                assertThatNoException().isThrownBy(runtime::start);
+            var runtime = launcher("connector-inmemory-dcp", CONNECTOR.getConfiguration());
+            try {
+                assertThatNoException().isThrownBy(runtime::boot);
+            } finally {
+                runtime.shutdown();
             }
         }
     }
@@ -105,12 +103,15 @@ class DockerImagesTest {
                     .merge(POSTGRES.getConfig(name))
                     .merge(DAPS.dapsConfig(name));
 
-            try (var runtime = launcher("connector-vault-postgresql", config)) {
-                runtime.start();
+            var runtime = launcher("connector-vault-postgresql", config);
+            try {
+                runtime.boot();
 
                 var extensions = initializedExtensions(runtime);
                 assertThat(extensions).containsAll(VAULT_EXTENSIONS);
                 assertThat(extensions).containsAll(STORE_EXTENSIONS);
+            } finally {
+                runtime.shutdown();
             }
         }
     }
@@ -128,8 +129,8 @@ class DockerImagesTest {
 
         private static final MdsParticipant CONNECTOR = participant("provider");
 
-        // not registered as extension: only its configuration is needed, its embedded runtime never boots
-        private static final Wallet WALLET = new Wallet(new EmbeddedRuntime("wallet", new URL[0]), new String[0]);
+        // not registered as extension: only its configuration is needed, it has no runtime to boot
+        private static final Wallet WALLET = new Wallet(null, new String[0]);
 
         @Test
         void mustInitializeConnectorExtensions() {
@@ -138,12 +139,15 @@ class DockerImagesTest {
                     .merge(VAULT.getConfig(name))
                     .merge(POSTGRES.getConfig(name));
 
-            try (var runtime = launcher("connector-vault-postgresql-dcp", config)) {
-                runtime.start();
+            var runtime = launcher("connector-vault-postgresql-dcp", config);
+            try {
+                runtime.boot();
 
                 var extensions = initializedExtensions(runtime);
                 assertThat(extensions).containsAll(VAULT_EXTENSIONS);
                 assertThat(extensions).containsAll(STORE_EXTENSIONS);
+            } finally {
+                runtime.shutdown();
             }
         }
 
@@ -155,12 +159,15 @@ class DockerImagesTest {
                     .merge(VAULT.getConfig(name))
                     .merge(POSTGRES.getConfig(name));
 
-            try (var runtime = launcher("wallet", config)) {
-                runtime.start();
+            var runtime = launcher("wallet", config);
+            try {
+                runtime.boot();
 
                 var extensions = initializedExtensions(runtime);
                 assertThat(extensions).containsAll(VAULT_EXTENSIONS);
                 assertThat(extensions).containsAll(WALLET_EXTENSIONS);
+            } finally {
+                runtime.shutdown();
             }
         }
     }
@@ -170,40 +177,18 @@ class DockerImagesTest {
     }
 
     /**
-     * The launcher's image, configured like its embedded runtime: the host network makes the configuration
-     * (localhost endpoints, ports) work unchanged.
+     * The launcher's image, configured like its embedded runtime.
      */
-    private static GenericContainer<?> launcher(String launcher, Config config) {
-        assertThat(gradlewDistTar(launcher)).isTrue();
-
-        var image = new ImageFromDockerfile()
-                .withDockerfile(findBuildRoot().toPath().resolve("launchers/Dockerfile"))
-                .withBuildArg("RUNTIME", launcher);
-
-        return new GenericContainer<>(image)
-                .withNetworkMode("host")
-                .withEnv(config.getEntries())
-                .withCreateContainerCmdModifier(cmd -> cmd.withEntrypoint("/app/bin/" + launcher, "--log-level=DEBUG", "--no-color"))
-                .withLogConsumer(frame -> System.out.print(frame.getUtf8String()))
-                .waitingFor(Wait.forLogMessage("(?s).*Runtime .* ready.*", 1).withStartupTimeout(Duration.ofMinutes(3)));
-    }
-
-    private static boolean gradlewDistTar(String runtimeName) {
-        var buildRoot = findBuildRoot();
-        var gradlew = new File(buildRoot, "gradlew");
-        try {
-            return Runtime.getRuntime()
-                    .exec(new String[]{gradlew.getCanonicalPath(), ":launchers:%s:distTar".formatted(runtimeName)})
-                    .waitFor(1, MINUTES);
-        } catch (Exception e) {
-            throw new RuntimeException(e);
-        }
+    private static DockerTestRuntime launcher(String launcher, Config config) {
+        return new DockerTestRuntime(launcher, launcher)
+                .logLevel("DEBUG")
+                .configurationProvider(() -> config);
     }
 
     /**
      * Names of the extensions that got initialized, as logged at DEBUG level by the EDC boot sequence.
      */
-    private static Set<String> initializedExtensions(GenericContainer<?> runtime) {
+    private static Set<String> initializedExtensions(DockerTestRuntime runtime) {
         return runtime.getLogs().lines()
                 .map(INITIALIZED::matcher)
                 .filter(Matcher::matches)

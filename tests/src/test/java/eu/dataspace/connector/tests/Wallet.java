@@ -1,9 +1,11 @@
 package eu.dataspace.connector.tests;
 
+import eu.dataspace.connector.tests.runtime.EmbeddedTestRuntime;
+import eu.dataspace.connector.tests.runtime.RuntimeType;
+import eu.dataspace.connector.tests.runtime.TestRuntime;
 import org.eclipse.edc.identityhub.spi.credential.request.model.HolderCredentialRequest;
 import org.eclipse.edc.identityhub.spi.credential.request.model.HolderRequestState;
 import org.eclipse.edc.identityhub.spi.credential.request.store.HolderCredentialRequestStore;
-import org.eclipse.edc.junit.extensions.EmbeddedRuntime;
 import org.eclipse.edc.junit.utils.LazySupplier;
 import org.eclipse.edc.spi.system.configuration.Config;
 import org.eclipse.edc.spi.system.configuration.ConfigFactory;
@@ -17,6 +19,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
 
 import static io.restassured.RestAssured.given;
 import static io.restassured.http.ContentType.JSON;
@@ -30,7 +33,8 @@ public class Wallet implements BeforeAllCallback, AfterAllCallback {
     private static final String SUPER_USER = "super-user";
     private static final String SUPER_USER_API_KEY = Base64.getEncoder().encodeToString(SUPER_USER.getBytes()) + "." + UUID.randomUUID();
 
-    private final EmbeddedRuntime runtime;
+    private final Function<RuntimeType, TestRuntime> runtimeFactory;
+    private TestRuntime runtime;
     private final String[] participants;
     private final Map<String, WalletParticipantContext> participantContexts = new HashMap<>();
     private final LazySupplier<URI> stsEndpoint = new LazySupplier<>(() -> URI.create("http://localhost:" + getFreePort() + "/sts"));
@@ -38,14 +42,18 @@ public class Wallet implements BeforeAllCallback, AfterAllCallback {
     private final LazySupplier<URI> credentialsEndpoint = new LazySupplier<>(() -> URI.create("http://localhost:" + getFreePort() + "/credentials"));
     private final LazySupplier<URI> identityEndpoint = new LazySupplier<>(() -> URI.create("http://localhost:" + getFreePort() + "/identity"));
 
-    public Wallet(EmbeddedRuntime runtime, String[] participants) {
-        this.runtime = runtime;
+    /**
+     * The runtime is created at boot, with the type declared on the test class, see {@link RuntimeType#of(ExtensionContext)}.
+     */
+    public Wallet(Function<RuntimeType, TestRuntime> runtimeFactory, String[] participants) {
+        this.runtimeFactory = runtimeFactory;
         this.participants = participants;
     }
 
     @Override
     public void beforeAll(ExtensionContext context) {
-        runtime.configurationProvider(this::configuration);
+        runtime = runtimeFactory.apply(RuntimeType.of(context))
+                .configurationProvider(this::configuration);
 
         runtime.boot();
 
@@ -128,7 +136,7 @@ public class Wallet implements BeforeAllCallback, AfterAllCallback {
 
     public String createPendingCredentialRequest(String holderDid, String issuerDid) {
         var requestId = UUID.randomUUID().toString();
-        runtime.getService(HolderCredentialRequestStore.class).save(HolderCredentialRequest.Builder.newInstance()
+        EmbeddedTestRuntime.getService(runtime, HolderCredentialRequestStore.class).save(HolderCredentialRequest.Builder.newInstance()
                 .issuerDid(issuerDid)
                 .participantContextId(participantContexts.get(holderDid).participantContextId())
                 .requestId(requestId)

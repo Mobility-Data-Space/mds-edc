@@ -64,6 +64,6 @@ class ManualApprovalPolicyFunctionTest {
     }
 
     private ApprovalContractNegotiationPolicyContext context() {
-        return new ApprovalContractNegotiationPolicyContext("participantContextId", new ParticipantAgent("any", emptyMap(), emptyMap()));
+        return new ApprovalContractNegotiationPolicyContext("participantContextId", new ParticipantAgent("any", emptyMap(), emptyMap()), () -> null, () -> null);
     }
 }
