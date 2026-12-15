@@ -28,6 +28,27 @@ runs:
         image: ${{ steps.build.outputs.image-ref }}
         artifact-name: sbom-${{ inputs.runtime }}
         output-file: sbom-${{ inputs.runtime }}.spdx.json
+        # attaching through the action re-downloads the just-uploaded artifact via the REST API, which
+        # intermittently returns 404 right after upload: attach the local file in the next step instead
+        upload-release-assets: false
+
+    - name: Attach SBOM for ${{ inputs.runtime }} to release
+      if: github.ref_type == 'tag'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        TAG: ${{ github.ref_name }}
+        RUNTIME: ${{ inputs.runtime }}
+      run: |
+        if ! gh release view "$TAG" > /dev/null 2>&1; then
+          echo "::notice::No release for tag $TAG, SBOM for $RUNTIME not attached"
+          exit 0
+        fi
+        # keep the asset name used so far (no extension)
+        asset="$RUNNER_TEMP/sbom-$RUNTIME"
+        cp "sbom-$RUNTIME.spdx.json" "$asset"
+        gh release upload "$TAG" "$asset" --clobber
 
     - name: Push ${{ inputs.runtime }}
       uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
