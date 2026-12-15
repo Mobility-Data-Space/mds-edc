@@ -10,9 +10,11 @@ jobs:
     permissions:
       contents: read
       packages: read
+      security-events: write
     uses: Mobility-Data-Space/.github/.github/workflows/image-rescan.yml@main
     with:
       tag-source: release
+      upload-sarif: true
       images: >-
         [
           "mobility-data-space/mds-edc/connector-inmemory",
