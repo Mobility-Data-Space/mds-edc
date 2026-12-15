@@ -85,6 +85,12 @@ jobs:
 
       - uses: ./.github/actions/publish-docker-image
         with:
+          runtime: data-plane-standalone
+          image-title: MDS EDC Data Plane
+          image-description: MDS EDC standalone Data Plane (Hashicorp Vault, PostgreSQL) for production use.
+
+      - uses: ./.github/actions/publish-docker-image
+        with:
           runtime: wallet
           image-title: MDS EDC Wallet
           image-description: MDS EDC Wallet (Identity Hub) launcher for production use.
