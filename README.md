@@ -57,6 +57,7 @@ Guides on deploying and configuring the MDS Connector:
 - [Backup and Recovery](docs/deployment/backup_and_recovery.md) - Backup strategies and disaster recovery procedures
 - [Identity Wallet Deployment](docs/deployment/wallet_deployment.md) - Running the MDS Identity Wallet (Identity Hub + STS + Credential Service) and self-provisioning a participant
 - [DAPS to DCP Migration](docs/deployment/migration_daps_to_dcp.md) - Upgrading an on-premise connector from the DAPS identity profile to DCP
+- [MDS Policy Constraints as CEL Expressions](docs/deployment/mds_cel_expressions.md) - CEL expressions to register for an EDC control plane to evaluate the MDS policy constraints
 
 ## Directory Structure
 
