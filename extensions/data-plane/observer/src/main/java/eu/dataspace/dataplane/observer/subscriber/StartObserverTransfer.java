@@ -2,14 +2,12 @@ package eu.dataspace.dataplane.observer.subscriber;
 
 import eu.dataspace.dataplane.observer.ObserverConfig;
 import org.eclipse.edc.connector.controlplane.contract.spi.event.contractnegotiation.ContractNegotiationFinalized;
-import org.eclipse.edc.connector.controlplane.services.spi.transferprocess.TransferProcessService;
-import org.eclipse.edc.connector.controlplane.transfer.spi.types.TransferRequest;
+import eu.dataspace.dataplane.observer.ObserverControlPlane;
 import org.eclipse.edc.participantcontext.spi.types.ParticipantContext;
 import org.eclipse.edc.spi.event.Event;
 import org.eclipse.edc.spi.event.EventEnvelope;
 import org.eclipse.edc.spi.event.EventSubscriber;
 import org.eclipse.edc.spi.monitor.Monitor;
-import org.eclipse.edc.controlplane.DataAddress;
 
 /**
  * Listens for {@link org.eclipse.edc.connector.controlplane.contract.spi.event.contractnegotiation.ContractNegotiationFinalized}
@@ -19,28 +17,21 @@ import org.eclipse.edc.controlplane.DataAddress;
 public class StartObserverTransfer implements EventSubscriber {
     private final ObserverConfig configuration;
     private final ParticipantContext participantContext;
-    private final TransferProcessService transferProcessService;
+    private final ObserverControlPlane controlPlane;
     private final Monitor monitor;
 
     public StartObserverTransfer(ObserverConfig configuration, ParticipantContext participantContext,
-                                 TransferProcessService transferProcessService, Monitor monitor) {
+                                 ObserverControlPlane controlPlane, Monitor monitor) {
         this.configuration = configuration;
         this.participantContext = participantContext;
-        this.transferProcessService = transferProcessService;
+        this.controlPlane = controlPlane;
         this.monitor = monitor;
     }
 
     @Override
     public <E extends Event> void on(EventEnvelope<E> event) {
         if (event.getPayload() instanceof ContractNegotiationFinalized finalized && isObserverNegotiation(finalized)) {
-            var transferRequest = TransferRequest.Builder.newInstance()
-                    .profile(configuration.profile())
-                    .counterPartyAddress(configuration.url())
-                    .contractId(finalized.getContractAgreement().getId())
-                    .transferType(configuration.transferProfile())
-                    .build();
-
-            transferProcessService.initiateTransfer(participantContext, transferRequest)
+            controlPlane.initiateObserverTransfer(configuration, participantContext, finalized.getContractAgreement().getId())
                     .onFailure(failure -> monitor.severe("Cannot Initiate DFRS Observer transfer: " + failure.getFailureDetail()));
         }
     }

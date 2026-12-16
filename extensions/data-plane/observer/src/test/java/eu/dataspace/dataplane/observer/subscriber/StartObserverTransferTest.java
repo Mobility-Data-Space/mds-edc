@@ -1,24 +1,20 @@
 package eu.dataspace.dataplane.observer.subscriber;
 
 import eu.dataspace.dataplane.observer.ObserverConfig;
+import eu.dataspace.dataplane.observer.ObserverControlPlane;
 import org.eclipse.edc.connector.controlplane.contract.spi.event.contractnegotiation.ContractNegotiationFinalized;
 import org.eclipse.edc.connector.controlplane.contract.spi.types.agreement.ContractAgreement;
-import org.eclipse.edc.connector.controlplane.services.spi.transferprocess.TransferProcessService;
-import org.eclipse.edc.connector.controlplane.transfer.spi.types.TransferRequest;
 import org.eclipse.edc.participantcontext.spi.types.ParticipantContext;
 import org.eclipse.edc.policy.model.Policy;
 import org.eclipse.edc.spi.event.Event;
 import org.eclipse.edc.spi.event.EventEnvelope;
 import org.eclipse.edc.spi.monitor.Monitor;
-import org.eclipse.edc.spi.result.ServiceResult;
+import org.eclipse.edc.spi.result.Result;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 
 import java.time.Duration;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -26,7 +22,7 @@ import static org.mockito.Mockito.when;
 
 class StartObserverTransferTest {
 
-    private final TransferProcessService transferProcessService = mock();
+    private final ObserverControlPlane controlPlane = mock();
     private final Monitor monitor = mock();
     private final String observerParticipantId = "provider-id";
     private final ObserverConfig config = new ObserverConfig(
@@ -38,7 +34,7 @@ class StartObserverTransferTest {
             .build();
 
     private final StartObserverTransfer subscriber = new StartObserverTransfer(
-            config, participantContext, transferProcessService, monitor);
+            config, participantContext, controlPlane, monitor);
 
     @Test
     void shouldDoNothing_whenEventIsNotContractNegotiationFinalized() {
@@ -46,12 +42,11 @@ class StartObserverTransferTest {
 
         subscriber.on(envelope(event));
 
-        verifyNoInteractions(transferProcessService, monitor);
+        verifyNoInteractions(controlPlane, monitor);
     }
 
     @Test
     void shouldDoNothing_whenCounterPartyNotObserver() {
-        when(transferProcessService.initiateTransfer(any(), any())).thenReturn(ServiceResult.success(mock()));
         var agreement = contractAgreement("agreement-1");
         var event = ContractNegotiationFinalized.Builder.newInstance()
                 .contractNegotiationId("neg-1")
@@ -63,12 +58,12 @@ class StartObserverTransferTest {
 
         subscriber.on(envelope(event));
 
-        verifyNoInteractions(transferProcessService);
+        verifyNoInteractions(controlPlane);
     }
 
     @Test
     void shouldInitiateTransfer_whenContractNegotiationFinalizedReceivedOnObserverProvider() {
-        when(transferProcessService.initiateTransfer(any(), any())).thenReturn(ServiceResult.success(mock()));
+        when(controlPlane.initiateObserverTransfer(any(), any(), any())).thenReturn(Result.success());
         var agreement = contractAgreement("agreement-1");
         var event = ContractNegotiationFinalized.Builder.newInstance()
                 .contractNegotiationId("neg-1")
@@ -80,19 +75,13 @@ class StartObserverTransferTest {
 
         subscriber.on(envelope(event));
 
-        var captor = ArgumentCaptor.forClass(TransferRequest.class);
-        verify(transferProcessService).initiateTransfer(eq(participantContext), captor.capture());
-        var request = captor.getValue();
-        assertThat(request.getContractId()).isEqualTo("agreement-1");
-        assertThat(request.getCounterPartyAddress()).isEqualTo("http://provider-url");
-        assertThat(request.getProfile()).isEqualTo("dataspace-protocol-http:2025-1");
-        assertThat(request.getTransferType()).isEqualTo("HttpData-PULL");
+        verify(controlPlane).initiateObserverTransfer(config, participantContext, "agreement-1");
     }
 
     @Test
     void shouldLogSevere_whenInitiateTransferFails() {
-        when(transferProcessService.initiateTransfer(any(), any()))
-                .thenReturn(ServiceResult.badRequest("transfer error"));
+        when(controlPlane.initiateObserverTransfer(any(), any(), any()))
+                .thenReturn(Result.failure("transfer error"));
         var event = ContractNegotiationFinalized.Builder.newInstance()
                 .contractNegotiationId("neg-1")
                 .counterPartyId(observerParticipantId)

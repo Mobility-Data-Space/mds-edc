@@ -32,11 +32,11 @@ class ObserverManagerTest {
     private final ParticipantContextSupplier participantContextSupplier = mock();
     private final ObjectMapper objectMapper = JacksonJsonLd.createObjectMapper();
     private final EventRouter eventRouter = mock();
-    private final ObserverNegotiationService observerNegotiationService = mock();
+    private final ObserverControlPlane controlPlane = mock();
 
     private final ObserverManager manager = new ObserverManager(monitor,
-            participantContextSupplier, () -> objectMapper, eventRouter, mock(), mock(), mock(), mock(), mock(), mock(),
-            observerNegotiationService, mock());
+            participantContextSupplier, () -> objectMapper, eventRouter, mock(), mock(), mock(), mock(), mock(),
+            controlPlane);
     private final ObserverConfig config = new ObserverConfig("provider-id", "http://provider-url",
             "dataset-id", "dataspace-protocol-http:2025-1", "HttpData-PULL", Duration.ofSeconds(30));
 
@@ -51,32 +51,32 @@ class ObserverManagerTest {
 
             assertThat(result).isFailed().messages()
                     .anyMatch(it -> it.contains("Cannot obtain ParticipantContextSupplier"));
-            verifyNoInteractions(observerNegotiationService);
+            verifyNoInteractions(controlPlane);
         }
 
         @Test
         void shouldReturnSuccessWithoutStartingNegotiation_whenFinalizedNegotiationAlreadyExists() {
             when(participantContextSupplier.get()).thenReturn(ServiceResult.success(participantContext()));
-            when(observerNegotiationService.isNegotiationAlreadySetup(any())).thenReturn(true);
+            when(controlPlane.hasObserverAgreement(any())).thenReturn(true);
 
             var result = manager.activate(config);
 
             assertThat(result.succeeded()).isTrue();
             verify(monitor).info(any(String.class));
             verify(eventRouter).register(eq(ContractNegotiationFinalized.class), isA(StartObserverTransfer.class));
-            verify(observerNegotiationService, never()).negotiateObserverOffer(any(), any());
+            verify(controlPlane, never()).negotiateObserverOffer(any(), any());
         }
 
         @Test
         void shouldReturnSuccessImmediately_whenNegotiationIsTriggered() {
             when(participantContextSupplier.get()).thenReturn(ServiceResult.success(participantContext()));
-            when(observerNegotiationService.isNegotiationAlreadySetup(any())).thenReturn(false);
-            doNothing().when(observerNegotiationService).negotiateObserverOffer(any(), any());
+            when(controlPlane.hasObserverAgreement(any())).thenReturn(false);
+            doNothing().when(controlPlane).negotiateObserverOffer(any(), any());
 
             var result = manager.activate(config);
 
             assertThat(result.succeeded()).isTrue();
-            verify(observerNegotiationService).negotiateObserverOffer(any(), any());
+            verify(controlPlane).negotiateObserverOffer(any(), any());
         }
     }
 

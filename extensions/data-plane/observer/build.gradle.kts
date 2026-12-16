@@ -18,6 +18,8 @@ dependencies {
     testImplementation(libs.mockito.core)
     testImplementation(libs.assertj)
     testImplementation(libs.json.schema.validator)
+    testImplementation(libs.wiremock)
+    testImplementation(testFixtures(libs.edc.core.lib))
 
     testFixturesImplementation(libs.assertj)
     testFixturesImplementation(libs.junit.jupiter)
