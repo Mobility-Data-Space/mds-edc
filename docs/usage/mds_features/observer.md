@@ -125,8 +125,7 @@ on the connector, is all it needs. With a [standalone data plane](../../deployme
 the data plane instead, and not on the connector, or every event is dispatched twice:
 
 - the data plane negotiates and starts the transfer with the observer through the connector management API
-  (`edc.dataplane.controlplane.management.url` and `edc.dataplane.controlplane.management.auth.key.alias`, as for its
-  registration);
+  (`edc.dataplane.controlplane.management.url` and `edc.dataplane.controlplane.management.auth.key.alias`);
 - the connector sends its events to the data plane through a static callback, authenticated by a key both read from
   the vault.
 
@@ -153,6 +152,23 @@ unreachable, at the cost of holding back the connector until it is back. With a 
 connector isn't held back, but the events emitted while the data plane is down are lost.
 
 Run a single data plane with the observer: every one of them would negotiate with the observer at start.
+
+#### Multi-participant Control Plane
+
+On a multi-participant control plane, the data plane acts for a participant context of the control plane, set with
+`edc.dataplane.controlplane.participant.context.id`. With it, the observer:
+
+- uses the management API v5 on the resources of the participant context
+  (`<management-api>/v5/participants/<participant context id>/...`) instead of the v4 one;
+- authorizes its calls with a token obtained from [jwtlet](https://github.com/eclipse-cfm/jwtlet) through an OAuth2
+  Token Exchange (RFC 8693): it presents its workload credential, a projected Kubernetes ServiceAccount token, and gets
+  a JWT whose `sub` is the participant context. The management API key is not used;
+- ignores the callback events of the other participant contexts.
+
+Without it the observer uses the management API v4, as with the MDS connector.
+
+See [Usage with jwtlet](../../deployment/data_plane_deployment.md#usage-with-jwtlet-multi-participant-control-plane)
+for the configuration of the data plane.
 
 ---
 
