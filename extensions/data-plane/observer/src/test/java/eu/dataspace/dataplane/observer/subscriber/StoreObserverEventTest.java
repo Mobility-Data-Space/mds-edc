@@ -3,12 +3,12 @@ package eu.dataspace.dataplane.observer.subscriber;
 import tools.jackson.databind.ObjectMapper;
 import org.eclipse.edc.connector.controlplane.contract.spi.event.contractagreement.ContractAgreementRetired;
 import eu.dataspace.dataplane.observer.ObserverConfig;
+import eu.dataspace.dataplane.observer.ObserverControlPlane;
 import eu.dataspace.dataplane.observer.model.event.ObserverEventStored;
 import eu.dataspace.dataplane.observer.store.ObserverEventStore;
 import eu.dataspace.dataplane.observer.store.PendingObserverEvent;
 import org.eclipse.edc.connector.controlplane.contract.spi.event.contractnegotiation.ContractNegotiationFinalized;
 import org.eclipse.edc.connector.controlplane.contract.spi.types.agreement.ContractAgreement;
-import org.eclipse.edc.connector.controlplane.services.spi.contractagreement.ContractAgreementService;
 import org.eclipse.edc.connector.controlplane.transfer.spi.event.TransferProcessStarted;
 import org.eclipse.edc.jsonld.util.JacksonJsonLd;
 import org.eclipse.edc.participantcontext.spi.types.ParticipantContext;
@@ -40,7 +40,7 @@ class StoreObserverEventTest {
     private final ObserverEventStore store = mock();
     private final EventRouter eventRouter = mock();
     private final ObserverConfig configuration = mock();
-    private final ContractAgreementService agreementService = mock();
+    private final ObserverControlPlane controlPlane = mock();
     private final Clock clock = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneId.of("UTC"));
 
     private final ParticipantContext participantContext = ParticipantContext.Builder.newInstance()
@@ -49,7 +49,7 @@ class StoreObserverEventTest {
             .build();
 
     private final StoreObserverEvent subscriber = new StoreObserverEvent(
-            participantContext, () -> objectMapper, store, eventRouter, clock, Duration.ofSeconds(1), configuration, agreementService);
+            participantContext, () -> objectMapper, store, eventRouter, clock, Duration.ofSeconds(1), configuration, controlPlane);
 
     @BeforeEach
     void setUp() {
@@ -123,7 +123,7 @@ class StoreObserverEventTest {
 
     @Test
     void shouldIgnore_whenTransferProcessIsObserverTransfer() {
-        when(agreementService.findById("contract-1")).thenReturn(contractAgreement("observer-id"));
+        when(controlPlane.agreementProviderId("contract-1")).thenReturn("observer-id");
         var event = TransferProcessStarted.Builder.newInstance()
                 .transferProcessId("tp-1")
                 .assetId("asset-1")

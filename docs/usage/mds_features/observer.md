@@ -118,6 +118,42 @@ EDC_MDS_OBSERVER_TRANSFER_PROFILE=HttpData-PULL
 EDC_MDS_OBSERVER_RETRY_INTERVAL=PT30S
 ```
 
+### Standalone Data Plane
+
+The observer runs in the data plane. With the embedded data plane (the connector images) the configuration above, set
+on the connector, is all it needs. With a [standalone data plane](../../deployment/data_plane_deployment.md), set it on
+the data plane instead, and not on the connector, or every event is dispatched twice:
+
+- the data plane negotiates and starts the transfer with the observer through the connector management API
+  (`edc.dataplane.controlplane.management.url` and `edc.dataplane.controlplane.management.auth.key.alias`, as for its
+  registration);
+- the connector sends its events to the data plane through a static callback, authenticated by a key both read from
+  the vault.
+
+On the connector:
+
+```properties
+edc.callback.observer.uri=http://my-data-plane:8181/api/observer/events
+edc.callback.observer.events=contract.negotiation.finalized,transfer.process.started,transfer.process.terminated,contract.agreement.retired
+edc.callback.observer.transactional=true
+edc.callback.observer.auth.key=X-Api-Key
+edc.callback.observer.auth.codeid=observer-callback-key
+```
+
+On the data plane, next to the `edc.mds.observer.*` properties:
+
+| Property                                    | Description                                                                                   | Default     |
+|---------------------------------------------|-----------------------------------------------------------------------------------------------|-------------|
+| `edc.mds.observer.callback.auth.key`        | Header that carries the callback key, as `edc.callback.observer.auth.key`                     | `X-Api-Key` |
+| `edc.mds.observer.callback.auth.code.alias` | Vault alias of the callback key, whose value is the secret of `edc.callback.observer.auth.codeid` | —           |
+
+The callback is `transactional`: it runs in the transaction of the connector state change (e.g. a negotiation
+finalized), that fails if the data plane doesn't store the event, so that no event is lost while the data plane is
+unreachable, at the cost of holding back the connector until it is back. With a non-transactional callback the
+connector isn't held back, but the events emitted while the data plane is down are lost.
+
+Run a single data plane with the observer: every one of them would negotiate with the observer at start.
+
 ---
 
 ## Dispatched Events

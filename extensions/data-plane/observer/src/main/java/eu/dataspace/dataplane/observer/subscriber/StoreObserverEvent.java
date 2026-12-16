@@ -4,6 +4,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import org.eclipse.edc.connector.controlplane.contract.spi.event.contractagreement.ContractAgreementRetired;
 import eu.dataspace.dataplane.observer.ObserverConfig;
+import eu.dataspace.dataplane.observer.ObserverControlPlane;
 import eu.dataspace.dataplane.observer.model.ObserverContractAgreementRetired;
 import eu.dataspace.dataplane.observer.model.ObserverContractNegotiationFinalized;
 import eu.dataspace.dataplane.observer.model.ObserverEventEnvelope;
@@ -13,7 +14,6 @@ import eu.dataspace.dataplane.observer.store.ObserverEventStore;
 import eu.dataspace.dataplane.observer.store.PendingObserverEvent;
 import org.eclipse.edc.connector.controlplane.contract.spi.event.contractnegotiation.ContractNegotiationFinalized;
 import org.eclipse.edc.connector.controlplane.contract.spi.types.agreement.ContractAgreement;
-import org.eclipse.edc.connector.controlplane.services.spi.contractagreement.ContractAgreementService;
 import org.eclipse.edc.connector.controlplane.transfer.spi.event.TransferProcessStarted;
 import org.eclipse.edc.participantcontext.spi.types.ParticipantContext;
 import org.eclipse.edc.spi.event.Event;
@@ -36,11 +36,11 @@ public class StoreObserverEvent implements EventSubscriber {
     private final Clock clock;
     private final Duration retryInterval;
     private final ObserverConfig configuration;
-    private final ContractAgreementService agreementService;
+    private final ObserverControlPlane controlPlane;
 
     public StoreObserverEvent(ParticipantContext participantContext, Supplier<ObjectMapper> mapperSupplier,
                               ObserverEventStore store, EventRouter eventRouter, Clock clock, Duration retryInterval,
-                              ObserverConfig configuration, ContractAgreementService agreementService) {
+                              ObserverConfig configuration, ObserverControlPlane controlPlane) {
         this.participantContext = participantContext;
         this.mapperSupplier = mapperSupplier;
         this.store = store;
@@ -48,7 +48,7 @@ public class StoreObserverEvent implements EventSubscriber {
         this.clock = clock;
         this.retryInterval = retryInterval;
         this.configuration = configuration;
-        this.agreementService = agreementService;
+        this.controlPlane = controlPlane;
     }
 
     @Override
@@ -83,8 +83,7 @@ public class StoreObserverEvent implements EventSubscriber {
     }
 
     private boolean isObserverTransfer(TransferProcessStarted started) {
-        var contractAgreement = agreementService.findById(started.getContractId());
-        return contractAgreement != null && isObserverContract(contractAgreement);
+        return configuration.id().equals(controlPlane.agreementProviderId(started.getContractId()));
     }
 
     private boolean isObserverNegotiation(ContractNegotiationFinalized finalized) {

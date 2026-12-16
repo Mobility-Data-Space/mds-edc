@@ -125,4 +125,6 @@ As for the connector, the image selects the Postgres persistence and the HashiCo
 
 - Assets must carry their source in the `dataplaneMetadata` (assets created through the Management API do, as their
   `dataAddress` is copied there): the standalone data plane has no access to the asset index.
-- The DataFlow and Data Source Management APIs and the Observer stay on the connector.
+- The DataFlow and Data Source Management APIs stay on the connector.
+- The [Observer](../usage/mds_features/observer.md#standalone-data-plane) runs in a single standalone data plane, that
+  receives the connector events through a static callback.

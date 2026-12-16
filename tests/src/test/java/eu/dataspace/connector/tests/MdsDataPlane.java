@@ -38,6 +38,7 @@ public class MdsDataPlane implements BeforeAllCallback, AfterAllCallback {
     private final List<Supplier<Config>> configurationProviders = new ArrayList<>();
     private final List<Supplier<Map<String, String>>> systemProperties = new ArrayList<>();
     private final LazySupplier<Integer> signalingPort = new LazySupplier<>(Ports::getFreePort);
+    private final LazySupplier<Integer> apiPort = new LazySupplier<>(Ports::getFreePort);
     private TestRuntime runtime;
 
     public MdsDataPlane(String name, MdsParticipant controlPlane, VaultExtension vault, PostgresqlExtension postgres,
@@ -56,6 +57,10 @@ public class MdsDataPlane implements BeforeAllCallback, AfterAllCallback {
 
     @Override
     public void afterAll(ExtensionContext context) {
+        shutdown();
+    }
+
+    public void shutdown() {
         if (runtime != null) {
             runtime.shutdown();
             runtime = null;
@@ -70,6 +75,13 @@ public class MdsDataPlane implements BeforeAllCallback, AfterAllCallback {
     public MdsDataPlane systemProperties(Supplier<Map<String, String>> systemProperties) {
         this.systemProperties.add(systemProperties);
         return this;
+    }
+
+    /**
+     * The base URL of the default API context (e.g. the observer events endpoint).
+     */
+    public URI getApiEndpoint() {
+        return URI.create("http://localhost:%d/api".formatted(apiPort.get()));
     }
 
     /**
@@ -95,7 +107,7 @@ public class MdsDataPlane implements BeforeAllCallback, AfterAllCallback {
                         entry("edc.participant.id", controlPlane.getId()),
                         entry("edc.participant.context.id", controlPlane.getId()),
                         entry("web.http.path", "/api"),
-                        entry("web.http.port", getFreePort() + ""),
+                        entry("web.http.port", apiPort.get() + ""),
                         entry("web.http.signaling.path", "/signaling"),
                         entry("web.http.signaling.port", signalingPort.get() + ""),
                         entry("web.http.public.path", "/public"),

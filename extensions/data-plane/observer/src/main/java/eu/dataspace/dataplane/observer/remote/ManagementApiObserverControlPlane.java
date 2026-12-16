@@ -1,0 +1,213 @@
+package eu.dataspace.dataplane.observer.remote;
+
+import eu.dataspace.dataplane.observer.ObserverConfig;
+import eu.dataspace.dataplane.observer.ObserverControlPlane;
+import okhttp3.MediaType;
+import okhttp3.Request;
+import okhttp3.RequestBody;
+import okhttp3.Response;
+import org.eclipse.edc.http.spi.EdcHttpClient;
+import org.eclipse.edc.participantcontext.spi.types.ParticipantContext;
+import org.eclipse.edc.spi.EdcException;
+import org.eclipse.edc.spi.monitor.Monitor;
+import org.eclipse.edc.spi.result.Result;
+import org.jetbrains.annotations.Nullable;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
+
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.function.Supplier;
+import java.util.stream.StreamSupport;
+
+/**
+ * The control plane reached through its management API (v4), as for a standalone data plane.
+ */
+public class ManagementApiObserverControlPlane implements ObserverControlPlane {
+
+    static final String MANAGEMENT_CONTEXT = "https://w3id.org/edc/connector/management/v2";
+    private static final MediaType APPLICATION_JSON = MediaType.get("application/json");
+    private static final String FINALIZED = "FINALIZED";
+    private static final String ODRL_NAMESPACE = "http://www.w3.org/ns/odrl/2/";
+
+    private final EdcHttpClient httpClient;
+    private final String managementUrl;
+    private final Supplier<String> authKey;
+    private final ObjectMapper mapper;
+    private final Executor executor;
+    private final Monitor monitor;
+
+    /**
+     * @param managementUrl base URL of the control plane management API, without version
+     * @param authKey       the management API key, sent as {@code x-api-key}, null for none
+     */
+    public ManagementApiObserverControlPlane(EdcHttpClient httpClient, String managementUrl, Supplier<String> authKey,
+                                             ObjectMapper mapper, Executor executor, Monitor monitor) {
+        this.httpClient = httpClient;
+        this.managementUrl = managementUrl.endsWith("/") ? managementUrl.substring(0, managementUrl.length() - 1) : managementUrl;
+        this.authKey = authKey;
+        this.mapper = mapper;
+        this.executor = executor;
+        this.monitor = monitor;
+    }
+
+    @Override
+    public boolean hasObserverAgreement(ObserverConfig configuration) {
+        var query = query(List.of(
+                criterion("counterPartyId", configuration.id()),
+                criterion("counterPartyAddress", configuration.url()),
+                criterion("contractAgreement.assetId", configuration.datasetId())
+        ));
+
+        var negotiations = post("/v4/contractnegotiations/request", query)
+                .orElseThrow(f -> new EdcException("Cannot setup DFRS observer: " + f.getFailureDetail()));
+
+        return StreamSupport.stream(negotiations.spliterator(), false)
+                .anyMatch(negotiation -> FINALIZED.equals(negotiation.path("state").asString(null)));
+    }
+
+    @Override
+    public void negotiateObserverOffer(ObserverConfig configuration, ParticipantContext participantContext) {
+        CompletableFuture.runAsync(() -> negotiate(configuration, participantContext)
+                        .orElseThrow(f -> new EdcException("DFRS Observer Agreement setup failure: " + f.getFailureDetail())), executor)
+                .exceptionally(throwable -> {
+                    monitor.severe("DFRS Observer agreement cannot be setup", throwable);
+                    return null;
+                });
+    }
+
+    @Override
+    public Result<Void> initiateObserverTransfer(ObserverConfig configuration, ParticipantContext participantContext, String contractAgreementId) {
+        var request = mapper.createObjectNode()
+                .put("@context", MANAGEMENT_CONTEXT)
+                .put("@type", "TransferRequest")
+                .put("protocol", configuration.profile())
+                .put("counterPartyAddress", configuration.url())
+                .put("contractId", contractAgreementId)
+                .put("transferType", configuration.transferProfile());
+
+        return post("/v4/transferprocesses", request).mapEmpty();
+    }
+
+    @Override
+    public @Nullable String agreementProviderId(String contractAgreementId) {
+        return get("/v4/contractagreements/" + contractAgreementId)
+                .map(agreement -> agreement.path("providerId").asString(null))
+                .orElse(f -> null);
+    }
+
+    @Override
+    public boolean isConsumerTransferOnAsset(String transferProcessId, String assetId) {
+        return get("/v4/transferprocesses/" + transferProcessId)
+                .map(transfer -> "CONSUMER".equals(transfer.path("type").asString(null))
+                        && assetId.equals(transfer.path("assetId").asString(null)))
+                .orElse(f -> false);
+    }
+
+    private Result<Void> negotiate(ObserverConfig configuration, ParticipantContext participantContext) {
+        var datasetRequest = mapper.createObjectNode()
+                .put("@context", MANAGEMENT_CONTEXT)
+                .put("@type", "DatasetRequest")
+                .put("@id", configuration.datasetId())
+                .put("counterPartyId", configuration.id())
+                .put("counterPartyAddress", configuration.url())
+                .put("protocol", configuration.profile());
+
+        return post("/v4/catalog/dataset/request", datasetRequest)
+                .compose(dataset -> contractRequest(configuration, participantContext, dataset))
+                .compose(request -> post("/v4/contractnegotiations", request))
+                .mapEmpty();
+    }
+
+    /**
+     * The contract request on the first offer of the dataset. The offer keeps the dataset's own context, nested in it,
+     * so that the control plane reads it as it wrote it, the request is expressed with the management context.
+     */
+    private Result<ObjectNode> contractRequest(ObserverConfig configuration, ParticipantContext participantContext, JsonNode dataset) {
+        var policies = dataset.path("hasPolicy");
+        var offer = policies.isArray() ? policies.path(0) : policies;
+        if (!offer.isObject()) {
+            return Result.failure("DFRS Dataset contains no offers");
+        }
+
+        var policy = (ObjectNode) offer.deepCopy();
+        if (dataset.hasNonNull("@context")) {
+            policy.set("@context", dataset.get("@context"));
+        }
+        setParty(policy, "assigner", configuration.id());
+        setParty(policy, "assignee", participantContext.getIdentity());
+        setParty(policy, "target", configuration.datasetId());
+
+        var request = mapper.createObjectNode()
+                .put("@context", MANAGEMENT_CONTEXT)
+                .put("@type", "ContractRequest")
+                .put("counterPartyAddress", configuration.url())
+                .put("protocol", configuration.profile());
+        request.set("policy", policy);
+
+        return Result.success(request);
+    }
+
+    /**
+     * Sets the ODRL attribute with its full IRI, as the offer's context may not define it, replacing the values it may
+     * already have.
+     */
+    private void setParty(ObjectNode policy, String attribute, String id) {
+        policy.remove(List.of(attribute, "odrl:" + attribute, ODRL_NAMESPACE + attribute));
+        policy.set(ODRL_NAMESPACE + attribute, mapper.createObjectNode().put("@id", id));
+    }
+
+    private ObjectNode query(List<ObjectNode> criteria) {
+        var query = mapper.createObjectNode()
+                .put("@context", MANAGEMENT_CONTEXT)
+                .put("@type", "QuerySpec");
+        var filter = query.putArray("filterExpression");
+        criteria.forEach(filter::add);
+        return query;
+    }
+
+    private ObjectNode criterion(String operandLeft, String operandRight) {
+        return mapper.createObjectNode()
+                .put("@type", "Criterion")
+                .put("operandLeft", operandLeft)
+                .put("operator", "=")
+                .put("operandRight", operandRight);
+    }
+
+    private Result<JsonNode> post(String path, JsonNode body) {
+        var request = request(path).post(RequestBody.create(mapper.writeValueAsString(body), APPLICATION_JSON)).build();
+        return execute(request);
+    }
+
+    private Result<JsonNode> get(String path) {
+        return execute(request(path).get().build());
+    }
+
+    private Request.Builder request(String path) {
+        var builder = new Request.Builder().url(managementUrl + path);
+        var key = authKey.get();
+        if (key != null) {
+            builder.header("x-api-key", key);
+        }
+        return builder;
+    }
+
+    private Result<JsonNode> execute(Request request) {
+        return httpClient.execute(request, this::toJson);
+    }
+
+    private Result<JsonNode> toJson(Response response) {
+        try {
+            var body = response.body().string();
+            if (!response.isSuccessful()) {
+                return Result.failure("Control plane responded %d on %s: %s".formatted(response.code(), response.request().url(), body));
+            }
+            return Result.success(body.isBlank() ? mapper.nullNode() : mapper.readTree(body));
+        } catch (Exception e) {
+            return Result.failure("Cannot read the control plane response: " + e.getMessage());
+        }
+    }
+}
