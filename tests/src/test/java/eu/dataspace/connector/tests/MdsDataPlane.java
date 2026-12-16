@@ -122,6 +122,7 @@ public class MdsDataPlane implements BeforeAllCallback, AfterAllCallback {
                         entry("edc.dataplane.controlplane.id", controlPlane.getId()),
                         entry("edc.dataplane.controlplane.oauth2.client.secret.alias", name + "-controlplane-client-secret"),
                         entry("edc.dataplane.controlplane.signaling.url", controlPlane.getSignalingEndpoint().toString()),
+                        entry("edc.dataplane.controlplane.registration.enabled", "true"),
                         entry("edc.dataplane.controlplane.management.url", controlPlane.getManagementEndpoint().toString()),
                         entry("edc.dataplane.controlplane.management.auth.key.alias", name + "-management-api-key")
                 )));

@@ -6,17 +6,20 @@ import org.eclipse.edc.json.JacksonTypeManager;
 import org.eclipse.edc.participantcontext.spi.types.ParticipantContext;
 import org.eclipse.edc.spi.EdcException;
 import org.eclipse.edc.spi.monitor.Monitor;
+import org.eclipse.edc.spi.result.Result;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
+import java.util.Map;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.notFound;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
@@ -47,8 +50,8 @@ class ManagementApiObserverControlPlaneTest {
     @BeforeEach
     void setUp() {
         controlPlane.start();
-        client = new ManagementApiObserverControlPlane(testHttpClient(), controlPlane.baseUrl() + "/management/",
-                () -> "api-key", new JacksonTypeManager().getMapper(), Runnable::run, monitor);
+        client = new ManagementApiObserverControlPlane(testHttpClient(), controlPlane.baseUrl() + "/management/", null,
+                () -> Result.success(Map.of("x-api-key", "api-key")), new JacksonTypeManager().getMapper(), Runnable::run, monitor);
     }
 
     @AfterEach
@@ -221,5 +224,85 @@ class ManagementApiObserverControlPlaneTest {
         assertThat(client.isConsumerTransferOnAsset("consumer", "another-asset")).isFalse();
         assertThat(client.isConsumerTransferOnAsset("provider", "dataset-id")).isFalse();
         assertThat(client.isConsumerTransferOnAsset("missing", "dataset-id")).isFalse();
+    }
+
+    /**
+     * With a participant context id the v5 API is called, on the resources of the participant context.
+     */
+    @Nested
+    class V5 {
+
+        private static final String PARTICIPANT_PATH = "/management/v5/participants/did:web:participant";
+
+        private ManagementApiObserverControlPlane v5Client;
+
+        @BeforeEach
+        void setUp() {
+            v5Client = new ManagementApiObserverControlPlane(testHttpClient(), controlPlane.baseUrl() + "/management",
+                    "did:web:participant", () -> Result.success(Map.of("Authorization", "Bearer token")),
+                    new JacksonTypeManager().getMapper(), Runnable::run, monitor);
+        }
+
+        @Test
+        void hasObserverAgreement_shouldQueryParticipantNegotiations() {
+            controlPlane.stubFor(post(PARTICIPANT_PATH + "/contractnegotiations/request")
+                    .willReturn(okJson("[{\"@id\": \"neg-1\", \"state\": \"FINALIZED\"}]")));
+
+            assertThat(v5Client.hasObserverAgreement(config)).isTrue();
+
+            controlPlane.verify(postRequestedFor(urlPathEqualTo(PARTICIPANT_PATH + "/contractnegotiations/request"))
+                    .withHeader("Authorization", equalTo("Bearer token")));
+        }
+
+        @Test
+        void negotiateObserverOffer_shouldUseParticipantCatalogAndNegotiations() {
+            controlPlane.stubFor(post(PARTICIPANT_PATH + "/catalog/dataset/request").willReturn(okJson("""
+                    {"@id": "dataset-id", "hasPolicy": [{"@id": "offer-id", "@type": "Offer"}]}
+                    """)));
+            controlPlane.stubFor(post(PARTICIPANT_PATH + "/contractnegotiations").willReturn(okJson("{\"@id\": \"negotiation-id\"}")));
+
+            v5Client.negotiateObserverOffer(config, participantContext);
+
+            controlPlane.verify(postRequestedFor(urlPathEqualTo(PARTICIPANT_PATH + "/catalog/dataset/request"))
+                    .withHeader("Authorization", equalTo("Bearer token")));
+            controlPlane.verify(postRequestedFor(urlPathEqualTo(PARTICIPANT_PATH + "/contractnegotiations"))
+                    .withHeader("Authorization", equalTo("Bearer token")));
+        }
+
+        @Test
+        void initiateObserverTransfer_shouldPostOnParticipantTransfers() {
+            controlPlane.stubFor(post(PARTICIPANT_PATH + "/transferprocesses").willReturn(okJson("{\"@id\": \"transfer-id\"}")));
+
+            var result = v5Client.initiateObserverTransfer(config, participantContext, "agreement-id");
+
+            assertThat(result).isSucceeded();
+            controlPlane.verify(postRequestedFor(urlPathEqualTo(PARTICIPANT_PATH + "/transferprocesses"))
+                    .withHeader("Authorization", equalTo("Bearer token")));
+        }
+
+        @Test
+        void shouldGetParticipantResources() {
+            controlPlane.stubFor(get(PARTICIPANT_PATH + "/contractagreements/agreement-id")
+                    .willReturn(okJson("{\"@id\": \"agreement-id\", \"providerId\": \"observer-id\"}")));
+            controlPlane.stubFor(get(PARTICIPANT_PATH + "/transferprocesses/transfer-id")
+                    .willReturn(okJson("{\"type\": \"CONSUMER\", \"assetId\": \"dataset-id\"}")));
+
+            assertThat(v5Client.agreementProviderId("agreement-id")).isEqualTo("observer-id");
+            assertThat(v5Client.isConsumerTransferOnAsset("transfer-id", "dataset-id")).isTrue();
+            controlPlane.verify(getRequestedFor(urlPathEqualTo(PARTICIPANT_PATH + "/contractagreements/agreement-id"))
+                    .withHeader("Authorization", equalTo("Bearer token")));
+        }
+
+        @Test
+        void shouldNotCallControlPlane_whenAuthorizationFails() {
+            var failingClient = new ManagementApiObserverControlPlane(testHttpClient(), controlPlane.baseUrl() + "/management",
+                    "did:web:participant", () -> Result.failure("token exchange failed"),
+                    new JacksonTypeManager().getMapper(), Runnable::run, monitor);
+
+            var result = failingClient.initiateObserverTransfer(config, participantContext, "agreement-id");
+
+            assertThat(result).isFailed().detail().contains("token exchange failed");
+            controlPlane.verify(0, postRequestedFor(urlPathEqualTo(PARTICIPANT_PATH + "/transferprocesses")));
+        }
     }
 }

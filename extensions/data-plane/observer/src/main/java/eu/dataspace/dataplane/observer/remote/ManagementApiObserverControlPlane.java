@@ -2,6 +2,7 @@ package eu.dataspace.dataplane.observer.remote;
 
 import eu.dataspace.dataplane.observer.ObserverConfig;
 import eu.dataspace.dataplane.observer.ObserverControlPlane;
+import okhttp3.HttpUrl;
 import okhttp3.MediaType;
 import okhttp3.Request;
 import okhttp3.RequestBody;
@@ -20,11 +21,12 @@ import tools.jackson.databind.node.ObjectNode;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
-import java.util.function.Supplier;
 import java.util.stream.StreamSupport;
 
 /**
- * The control plane reached through its management API (v4), as for a standalone data plane.
+ * The control plane reached through its management API, as for a standalone data plane: the v5 one, on the resources of
+ * the participant context, when the participant context id is set, as for a multi-participant control plane, the v4
+ * one otherwise.
  */
 public class ManagementApiObserverControlPlane implements ObserverControlPlane {
 
@@ -35,20 +37,25 @@ public class ManagementApiObserverControlPlane implements ObserverControlPlane {
 
     private final EdcHttpClient httpClient;
     private final String managementUrl;
-    private final Supplier<String> authKey;
+    private final @Nullable String participantContextId;
+    private final ManagementApiAuthorization authorization;
     private final ObjectMapper mapper;
     private final Executor executor;
     private final Monitor monitor;
 
     /**
-     * @param managementUrl base URL of the control plane management API, without version
-     * @param authKey       the management API key, sent as {@code x-api-key}, null for none
+     * @param managementUrl        base URL of the control plane management API, without version
+     * @param participantContextId the participant context whose resources are managed through the v5 API, null to use
+     *                             the v4 API
+     * @param authorization        the headers that authorize the calls
      */
-    public ManagementApiObserverControlPlane(EdcHttpClient httpClient, String managementUrl, Supplier<String> authKey,
-                                             ObjectMapper mapper, Executor executor, Monitor monitor) {
+    public ManagementApiObserverControlPlane(EdcHttpClient httpClient, String managementUrl, @Nullable String participantContextId,
+                                             ManagementApiAuthorization authorization, ObjectMapper mapper, Executor executor,
+                                             Monitor monitor) {
         this.httpClient = httpClient;
-        this.managementUrl = managementUrl.endsWith("/") ? managementUrl.substring(0, managementUrl.length() - 1) : managementUrl;
-        this.authKey = authKey;
+        this.managementUrl = managementUrl;
+        this.participantContextId = participantContextId;
+        this.authorization = authorization;
         this.mapper = mapper;
         this.executor = executor;
         this.monitor = monitor;
@@ -62,7 +69,7 @@ public class ManagementApiObserverControlPlane implements ObserverControlPlane {
                 criterion("contractAgreement.assetId", configuration.datasetId())
         ));
 
-        var negotiations = post("/v4/contractnegotiations/request", query)
+        var negotiations = post(query, "contractnegotiations", "request")
                 .orElseThrow(f -> new EdcException("Cannot setup DFRS observer: " + f.getFailureDetail()));
 
         return StreamSupport.stream(negotiations.spliterator(), false)
@@ -89,19 +96,19 @@ public class ManagementApiObserverControlPlane implements ObserverControlPlane {
                 .put("contractId", contractAgreementId)
                 .put("transferType", configuration.transferProfile());
 
-        return post("/v4/transferprocesses", request).mapEmpty();
+        return post(request, "transferprocesses").mapEmpty();
     }
 
     @Override
     public @Nullable String agreementProviderId(String contractAgreementId) {
-        return get("/v4/contractagreements/" + contractAgreementId)
+        return get("contractagreements", contractAgreementId)
                 .map(agreement -> agreement.path("providerId").asString(null))
                 .orElse(f -> null);
     }
 
     @Override
     public boolean isConsumerTransferOnAsset(String transferProcessId, String assetId) {
-        return get("/v4/transferprocesses/" + transferProcessId)
+        return get("transferprocesses", transferProcessId)
                 .map(transfer -> "CONSUMER".equals(transfer.path("type").asString(null))
                         && assetId.equals(transfer.path("assetId").asString(null)))
                 .orElse(f -> false);
@@ -116,9 +123,9 @@ public class ManagementApiObserverControlPlane implements ObserverControlPlane {
                 .put("counterPartyAddress", configuration.url())
                 .put("protocol", configuration.profile());
 
-        return post("/v4/catalog/dataset/request", datasetRequest)
+        return post(datasetRequest, "catalog", "dataset", "request")
                 .compose(dataset -> contractRequest(configuration, participantContext, dataset))
-                .compose(request -> post("/v4/contractnegotiations", request))
+                .compose(request -> post(request, "contractnegotiations"))
                 .mapEmpty();
     }
 
@@ -177,22 +184,40 @@ public class ManagementApiObserverControlPlane implements ObserverControlPlane {
                 .put("operandRight", operandRight);
     }
 
-    private Result<JsonNode> post(String path, JsonNode body) {
-        var request = request(path).post(RequestBody.create(mapper.writeValueAsString(body), APPLICATION_JSON)).build();
-        return execute(request);
+    private Result<JsonNode> post(JsonNode body, String... pathSegments) {
+        return request(pathSegments)
+                .map(builder -> builder.post(RequestBody.create(mapper.writeValueAsString(body), APPLICATION_JSON)).build())
+                .compose(this::execute);
     }
 
-    private Result<JsonNode> get(String path) {
-        return execute(request(path).get().build());
+    private Result<JsonNode> get(String... pathSegments) {
+        return request(pathSegments).map(builder -> builder.get().build()).compose(this::execute);
     }
 
-    private Request.Builder request(String path) {
-        var builder = new Request.Builder().url(managementUrl + path);
-        var key = authKey.get();
-        if (key != null) {
-            builder.header("x-api-key", key);
+    private Result<Request.Builder> request(String... pathSegments) {
+        return authorization.headers()
+                .map(headers -> {
+                    var builder = new Request.Builder().url(url(pathSegments));
+                    headers.forEach(builder::header);
+                    return builder;
+                });
+    }
+
+    /**
+     * The URL of the resource: {@code <management>/v5/participants/<participant context id>/<path>} for the v5 API,
+     * {@code <management>/v4/<path>} for the v4 one, every segment encoded.
+     */
+    private HttpUrl url(String... pathSegments) {
+        var url = HttpUrl.get(managementUrl).newBuilder();
+        if (participantContextId == null) {
+            url.addPathSegment("v4");
+        } else {
+            url.addPathSegment("v5").addPathSegment("participants").addPathSegment(participantContextId);
         }
-        return builder;
+        for (var segment : pathSegments) {
+            url.addPathSegment(segment);
+        }
+        return url.build();
     }
 
     private Result<JsonNode> execute(Request request) {
