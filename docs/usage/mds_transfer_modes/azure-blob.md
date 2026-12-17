@@ -33,7 +33,6 @@ Note: When both `blobPrefix` and `blobName` are specified, `blobPrefix` takes pr
 
 - Asset data must be stored in an Azure Blob Storage container
 - Connector must have vault-stored access key with read access to the **source** storage account
-- Connector must also have vault-stored access key with write access to the **consumer's destination** storage account
 - Both source and destination storage accounts must allow public network access from the provider connector's IP range
 - Default block size: 4MB (configurable via `edc.azure.block.size.mb`)
 - Maximum file size with default settings: 200GB (due to Azure SDK's 50,000-block limit)
@@ -90,9 +89,11 @@ The consumer specifies `AzureStorage-PUSH` as the `transferType` and provides in
 - **Storage account information** - Account name and container
 - **Optional blob name** - Destination blob path (for single blob transfers)
 - **Optional folder name** - Destination folder path (for multiple blob transfers)
-- **Azure credentials** - Vault reference for destination storage account access key
+- **Azure credentials** - A SAS token for the destination container, inline in the `secret` property
 
-The consumer's connector generates a temporary SAS token from the vault-stored access key and passes it to the provider. The provider's data plane then uses this SAS token to push the data directly from the source Azure Blob Storage to the consumer's destination container.
+The `dataDestination` is sent to the provider as it is: it must already contain the SAS token. The consumer connector
+doesn't resolve a `keyName` from its vault. The provider's data plane uses the SAS token to push the data directly from
+the source Azure Blob Storage to the consumer's destination container.
 
 ### Transfer Process
 
@@ -105,14 +106,11 @@ The consumer initiates a transfer request via:
 
 The consumer specifies their Azure Blob Storage container details and credentials.
 
-#### 2. SAS Token Generation
+#### 2. SAS Token
 
-The consumer connector:
-
-- Retrieves the destination storage account access key from the vault (using `keyName` reference)
-- Generates a temporary Shared Access Signature (SAS) token from this access key
-- Default SAS token expiration: 1 hour after creation
-- Configurable via `edc.azure.token.expiry.time` for longer transfers
+The consumer generates a Shared Access Signature (SAS) token for the destination container, with write permission and a
+short expiration, and puts it in the `secret` property of the `dataDestination`. The provider stores the destination,
+SAS token included: grant only what the transfer needs.
 
 #### 3. Transfer Request
 
@@ -144,8 +142,7 @@ The transfer is completed asynchronously, and the consumer is notified upon comp
 ### Consumer Azure Configuration
 
 - An Azure Blob Storage container ready to receive data
-- Vault-stored access key for the destination storage account
-- Consumer connector uses this access key to generate SAS tokens (never shared directly with provider)
+- A SAS token for the destination container, sent to the provider in the `dataDestination` (never share the access key)
 - Storage account must allow public network access from the provider connector's IP range
 - Proper storage account and container permissions for write operations
 
@@ -155,19 +152,12 @@ The transfer is completed asynchronously, and the consumer is notified upon comp
 - Configuration property: `edc.azure.block.size.mb`
 - Note: Adjust block size for files larger than 200GB
 
-**SAS token expiration:**
+### SAS Token Format
 
-- Default: 1 hour
-- Configuration property: `edc.azure.token.expiry.time`
-- Recommendation: Increase for long-running transfers
+The `secret` property holds the token serialized as a JSON string:
 
-### Consumer Vault Configuration
-
-Store the token in the following format: 
 ```json
-{
-  "content": "{ \n \"edctype\": \"dataspaceconnector:azuretoken\", \n \"sas\": \"?\", \n \"expiration\": -1\n}" 
-}
+{ "edctype": "dataspaceconnector:azuretoken", "sas": "sv=...&sig=...", "expiration": 1234567890 }
 ```
 
 ### Consumer Configuration Examples

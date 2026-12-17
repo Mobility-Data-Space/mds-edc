@@ -9,10 +9,8 @@ import org.eclipse.edc.spi.types.domain.transfer.TransferType;
 
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Stream;
 
-import static java.util.Optional.ofNullable;
 import static java.util.stream.Collectors.toSet;
 import static org.eclipse.edc.spi.constants.CoreConstants.EDC_NAMESPACE;
 import static org.eclipse.edc.spi.types.domain.transfer.FlowType.PULL;
@@ -32,10 +30,6 @@ public final class DataFlowMappings {
      */
     public static final String SIGNALING_DATA_ADDRESS_ENDPOINT = EDC_NAMESPACE + "endpoint";
 
-    // DataAddress.EDC_DATA_ADDRESS_SECRET was removed in EDC 1.0.0; preserves the pre-1.0 inline-secret property key
-    // that the data sink factories still read (e.g. S3DataSinkFactory).
-    public static final String EDC_DATA_ADDRESS_SECRET = EDC_NAMESPACE + "secret";
-
     private DataFlowMappings() {
     }
 
@@ -51,18 +45,6 @@ public final class DataFlowMappings {
         metadata.forEach((key, value) -> builder.property(key, value.toString()));
 
         return builder.build();
-    }
-
-    /**
-     * Resolves the data address {@code keyName} through the given resolver (the local vault) and, when a secret is
-     * found, embeds it inline as {@link #EDC_DATA_ADDRESS_SECRET} so the destination carries its credentials to the
-     * provider. Addresses without a {@code keyName} (e.g. a plain HttpData endpoint) are returned unchanged.
-     */
-    public static DataAddress withResolvedSecret(DataAddress dataAddress, Function<String, String> secretResolver) {
-        return ofNullable(dataAddress.getStringProperty(DataAddress.SIMPLE_KEY_NAME))
-                .map(secretResolver)
-                .map(secret -> dataAddress.toBuilder().property(EDC_DATA_ADDRESS_SECRET, secret).build())
-                .orElse(dataAddress);
     }
 
     /**

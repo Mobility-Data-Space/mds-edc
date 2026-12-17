@@ -26,11 +26,9 @@ import org.eclipse.edc.aws.s3.spi.S3BucketSchema;
 import org.eclipse.edc.aws.s3.validation.S3DataAddressCredentialsValidator;
 import org.eclipse.edc.connector.dataplane.spi.pipeline.DataSink;
 import org.eclipse.edc.connector.dataplane.spi.pipeline.DataSinkFactory;
-import org.eclipse.edc.participantcontext.spi.service.ParticipantContextSupplier;
 import org.eclipse.edc.spi.EdcException;
 import org.eclipse.edc.spi.monitor.Monitor;
 import org.eclipse.edc.spi.result.Result;
-import org.eclipse.edc.spi.security.Vault;
 import org.eclipse.edc.controlplane.DataAddress;
 import org.eclipse.edc.spi.types.domain.transfer.DataFlowStartMessage;
 import org.eclipse.edc.aws.s3.validator.S3DestinationDataAddressValidator;
@@ -59,22 +57,17 @@ public class S3DataSinkFactory implements DataSinkFactory {
     private final AwsClientProvider clientProvider;
     private final ExecutorService executorService;
     private final Monitor monitor;
-    private final Vault vault;
     private final ObjectMapper objectMapper;
     private final int chunkSizeInBytes;
     private final Validator<DataAddress> dataAddressValidator = new S3DestinationDataAddressValidator();
-    private final ParticipantContextSupplier singleParticipantContextSupplier;
 
-    public S3DataSinkFactory(AwsClientProvider clientProvider, ExecutorService executorService, Monitor monitor, Vault vault,
-                             ObjectMapper objectMapper, int chunkSizeInBytes,
-                             ParticipantContextSupplier singleParticipantContextSupplier) {
+    public S3DataSinkFactory(AwsClientProvider clientProvider, ExecutorService executorService, Monitor monitor,
+                             ObjectMapper objectMapper, int chunkSizeInBytes) {
         this.clientProvider = clientProvider;
         this.executorService = executorService;
         this.monitor = monitor;
-        this.vault = vault;
         this.objectMapper = objectMapper;
         this.chunkSizeInBytes = chunkSizeInBytes;
-        this.singleParticipantContextSupplier = singleParticipantContextSupplier;
     }
 
     @Override
@@ -108,7 +101,21 @@ public class S3DataSinkFactory implements DataSinkFactory {
     public @NotNull Result<Void> validateRequest(DataFlowStartMessage request) {
         var destination = request.getDestinationDataAddress();
 
-        return dataAddressValidator.validate(destination).flatMap(ValidationResult::toResult);
+        return dataAddressValidator.validate(destination).flatMap(ValidationResult::toResult)
+                .compose(v -> validateCredentials(destination));
+    }
+
+    /**
+     * The destination is provided by the counterparty: it must carry its own credentials, either as a serialized token
+     * in the secret property or as access key id and secret access key. The local default credentials are never used,
+     * as that would let the counterparty write wherever they grant access to.
+     */
+    private Result<Void> validateCredentials(DataAddress destination) {
+        if (getSecret(destination) != null || credentialsValidation.validate(destination).succeeded()) {
+            return Result.success();
+        }
+        return Result.failure("AmazonS3 destination must contain credentials: either '%s' or '%s' and '%s'"
+                .formatted(EDC_DATA_ADDRESS_SECRET, ACCESS_KEY_ID, SECRET_ACCESS_KEY));
     }
 
     private S3ClientRequest createS3ClientRequest(DataAddress address) {
@@ -119,31 +126,21 @@ public class S3DataSinkFactory implements DataSinkFactory {
 
         if (awsSecretToken.isPresent()) {
             return S3ClientRequest.from(region, endpointOverride, awsSecretToken.get());
-        } else if (credentialsValidation.validate(address).succeeded()) {
-            var accessKeyId = address.getStringProperty(ACCESS_KEY_ID);
-            var secretAccessKey = address.getStringProperty(SECRET_ACCESS_KEY);
-            return S3ClientRequest.from(region, endpointOverride, new AwsSecretToken(accessKeyId, secretAccessKey));
-        } else {
-            return S3ClientRequest.from(region, endpointOverride);
         }
+
+        // validateRequest ensures that, without a secret, both access key id and secret access key are present
+        var accessKeyId = address.getStringProperty(ACCESS_KEY_ID);
+        var secretAccessKey = address.getStringProperty(SECRET_ACCESS_KEY);
+        return S3ClientRequest.from(region, endpointOverride, new AwsSecretToken(accessKeyId, secretAccessKey));
     }
 
+    /**
+     * The destination is provided by the counterparty: its credentials must be inline, a keyName is never resolved
+     * from the local vault, as that would let the counterparty pick any local secret.
+     */
     private @Nullable String getSecret(DataAddress dataAddress) {
         // EDC_DATA_ADDRESS_SECRET was removed from DataAddress in EDC 1.0.0; keep the pre-1.0 inline-secret property key.
-        var addressSecret = dataAddress.getStringProperty(EDC_DATA_ADDRESS_SECRET);
-        if (addressSecret != null) {
-            return addressSecret;
-        }
-
-        var keyName = dataAddress.getStringProperty(DataAddress.SIMPLE_KEY_NAME);
-        if (keyName == null) {
-            return null;
-        }
-
-        var participantContext = singleParticipantContextSupplier.get()
-                .orElseThrow(f -> new EdcException("Failed to obtain participant context for data sink creation"));
-
-        return vault.resolveSecret(participantContext.getId(), keyName);
+        return dataAddress.getStringProperty(EDC_DATA_ADDRESS_SECRET);
     }
 
     private SecretToken deserializeSecretToken(String secret) {

@@ -17,7 +17,6 @@ import eu.dataspace.connector.tests.tags.DataPlaneStandaloneDockerTest;
 import eu.dataspace.connector.tests.tags.DataPlaneStandaloneTest;
 import eu.dataspace.connector.tests.tags.DcpTest;
 import eu.dataspace.connector.tests.tags.DockerTest;
-import jakarta.json.Json;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Order;
@@ -227,12 +226,6 @@ public class S3DataSinkTest {
 
             var userAccessKey = consumerS3.createBucket(bucketName);
 
-        consumer.storeSecret("s3credentials", Json.createObjectBuilder()
-                .add("edctype", "dataspaceconnector:secrettoken")
-                .add("accessKeyId", userAccessKey.accessKeyId())
-                .add("secretAccessKey", userAccessKey.secretAccessKey())
-                .build().toString());
-
             Map<String, Object> dataAddressProperties = Map.of(
                     EDC_NAMESPACE + "type", "HttpData",
                     EDC_NAMESPACE + "baseUrl", "http://localhost:%s/source".formatted(providerDataSource.port())
@@ -245,7 +238,8 @@ public class S3DataSinkTest {
                     .withTransferType("HttpData-PUSH")
                     .withDestination(createObjectBuilder()
                             .add(TYPE, EDC_NAMESPACE + "DataAddress")
-                            .add(EDC_NAMESPACE + "keyName", "s3credentials")
+                            .add(EDC_NAMESPACE + "accessKeyId", userAccessKey.accessKeyId())
+                            .add(EDC_NAMESPACE + "secretAccessKey", userAccessKey.secretAccessKey())
                             .add(EDC_NAMESPACE + "type", "AmazonS3")
                             .add(EDC_NAMESPACE + "endpointOverride", consumerS3.getEndpoint().toString())
                             .add(EDC_NAMESPACE + "region", "eu-central-1")

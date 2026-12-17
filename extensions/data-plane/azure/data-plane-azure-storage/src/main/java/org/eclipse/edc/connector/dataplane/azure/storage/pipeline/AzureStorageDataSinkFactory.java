@@ -21,16 +21,13 @@ import org.eclipse.edc.connector.dataplane.azure.storage.DestinationBlobName;
 import org.eclipse.edc.connector.dataplane.azure.storage.metadata.BlobMetadataProvider;
 import org.eclipse.edc.connector.dataplane.spi.pipeline.DataSink;
 import org.eclipse.edc.connector.dataplane.spi.pipeline.DataSinkFactory;
-import org.eclipse.edc.participantcontext.single.spi.SingleParticipantContextSupplier;
 import org.eclipse.edc.spi.EdcException;
 import org.eclipse.edc.spi.monitor.Monitor;
 import org.eclipse.edc.spi.result.Result;
-import org.eclipse.edc.spi.security.Vault;
 import org.eclipse.edc.spi.types.TypeManager;
 import org.eclipse.edc.controlplane.DataAddress;
 import org.eclipse.edc.spi.types.domain.transfer.DataFlowStartMessage;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
 import java.util.concurrent.ExecutorService;
 
@@ -40,7 +37,6 @@ import static org.eclipse.edc.azure.blob.AzureBlobStoreSchema.BLOB_PREFIX;
 import static org.eclipse.edc.azure.blob.AzureBlobStoreSchema.CONTAINER_NAME;
 import static org.eclipse.edc.azure.blob.validator.AzureStorageValidator.validateAccountName;
 import static org.eclipse.edc.azure.blob.validator.AzureStorageValidator.validateContainerName;
-import static org.eclipse.edc.azure.blob.validator.AzureStorageValidator.validateKeyNameOrSecret;
 
 /**
  * Instantiates {@link AzureStorageDataSink}s for requests whose source data type is {@link AzureBlobStoreSchema#TYPE}.
@@ -48,23 +44,19 @@ import static org.eclipse.edc.azure.blob.validator.AzureStorageValidator.validat
 public class AzureStorageDataSinkFactory implements DataSinkFactory {
     // Was DataAddress.EDC_DATA_ADDRESS_SECRET, removed in EDC 1.0.0; preserves the pre-1.0 inline-secret property key.
     private static final String EDC_DATA_ADDRESS_SECRET = "https://w3id.org/edc/v0.0.1/ns/secret";
-    private final SingleParticipantContextSupplier singleParticipantContextSupplier;
     private final BlobStoreApi blobStoreApi;
     private final ExecutorService executorService;
     private final int partitionSize;
     private final Monitor monitor;
-    private final Vault vault;
     private final TypeManager typeManager;
     private final BlobMetadataProvider metadataProvider;
 
-    public AzureStorageDataSinkFactory(SingleParticipantContextSupplier singleParticipantContextSupplier,
-                                       BlobStoreApi blobStoreApi, ExecutorService executorService, int partitionSize, Monitor monitor, Vault vault, TypeManager typeManager, BlobMetadataProvider metadataProvider) {
-        this.singleParticipantContextSupplier = singleParticipantContextSupplier;
+    public AzureStorageDataSinkFactory(BlobStoreApi blobStoreApi, ExecutorService executorService, int partitionSize, Monitor monitor,
+                                       TypeManager typeManager, BlobMetadataProvider metadataProvider) {
         this.blobStoreApi = blobStoreApi;
         this.executorService = executorService;
         this.partitionSize = partitionSize;
         this.monitor = monitor;
-        this.vault = vault;
         this.typeManager = typeManager;
         this.metadataProvider = metadataProvider;
     }
@@ -82,13 +74,7 @@ public class AzureStorageDataSinkFactory implements DataSinkFactory {
         }
 
         var dataAddress = request.getDestinationDataAddress();
-        var secret = getSecret(dataAddress);
-
-        if (secret == null) {
-            throw new EdcException("SAS token for the Azure Blob DataSink not found neither in DataAddresss (property = '%s') nor Vault (alias = '%s')"
-                    .formatted(EDC_DATA_ADDRESS_SECRET, dataAddress.getStringProperty(DataAddress.SIMPLE_KEY_NAME)));
-        }
-
+        var secret = dataAddress.getStringProperty(EDC_DATA_ADDRESS_SECRET);
         var token = typeManager.readValue(secret, AzureSasToken.class);
         var folderName = dataAddress.getStringProperty(AzureBlobStoreSchema.FOLDER_NAME);
         var blobName = dataAddress.getStringProperty(AzureBlobStoreSchema.BLOB_NAME);
@@ -117,7 +103,11 @@ public class AzureStorageDataSinkFactory implements DataSinkFactory {
         try {
             validateAccountName(dataAddress.getStringProperty(ACCOUNT_NAME));
             validateContainerName(dataAddress.getStringProperty(CONTAINER_NAME));
-            validateKeyNameOrSecret(dataAddress);
+            if (dataAddress.getStringProperty(EDC_DATA_ADDRESS_SECRET) == null) {
+                // the destination is provided by the counterparty: its SAS token must be inline, a keyName is never
+                // resolved from the local vault, as that would let the counterparty pick any local secret.
+                throw new IllegalArgumentException("SAS token not found in property '%s'".formatted(EDC_DATA_ADDRESS_SECRET));
+            }
             if (dataSourceAddress.hasProperty(BLOB_PREFIX)) {
                 if (dataSourceAddress.hasProperty(BLOB_NAME)) {
                     monitor.warning("Folder transfer (property '%s' is present), will ignore the blob name (property '%s')".formatted(BLOB_PREFIX, BLOB_NAME));
@@ -127,22 +117,5 @@ public class AzureStorageDataSinkFactory implements DataSinkFactory {
             return Result.failure("AzureStorage destination address is invalid: " + e.getMessage());
         }
         return Result.success();
-    }
-
-    private @Nullable String getSecret(DataAddress dataAddress) {
-        var addressSecret = dataAddress.getStringProperty(EDC_DATA_ADDRESS_SECRET);
-        if (addressSecret != null) {
-            return addressSecret;
-        }
-
-        var keyName = dataAddress.getStringProperty(DataAddress.SIMPLE_KEY_NAME);
-        if (keyName == null) {
-            return null;
-        }
-
-        var participantContext = singleParticipantContextSupplier.get()
-                .orElseThrow(f -> new EdcException("Failed to obtain participant context for data sink creation"));
-
-        return vault.resolveSecret(participantContext.getId(), keyName);
     }
 }

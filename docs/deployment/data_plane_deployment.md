@@ -148,9 +148,10 @@ edc.postgresql.migration.schema = mds_edc_schema
 | `edc.dataplane.controlplane.registration.enabled`       | no       | When `true`, the data plane registers itself at start (`PUT <management.url>/v4/dataplanes`), and doesn't start if the registration fails. Otherwise register the data plane manually. Defaults to `false`. |
 | `edc.dataplane.controlplane.participant.context.id`     | no       | Participant context the data plane acts for on a multi-participant control plane: when set, the [Observer](../usage/mds_features/observer.md#multi-participant-control-plane) uses the management API v5 on its resources, see [Usage with jwtlet](#usage-with-jwtlet-multi-participant-control-plane). Leave it unset with the MDS connector. |
 
-The data plane resolves the secrets referenced by the data addresses (e.g. the `keyName` of S3 and Azure, the OAuth2
-`clientSecretKey` of HTTP sources) and the transfer proxy keys from its own vault: point it at the vault folder the
-connector stores them in, as in the example.
+The data plane resolves the secrets referenced by the asset data addresses (e.g. the `keyName` of S3 and Azure, the
+`secretName` and OAuth2 `clientSecretKey` of HTTP sources) and the transfer proxy keys from its own vault: point it at
+the vault folder the connector stores them in, as in the example. The secrets of a destination are never resolved from
+the vault: the consumer sends them inline in the destination data address.
 
 As for the connector, the image selects the Postgres persistence and the HashiCorp Vault (`edc.feature.persistence=postgres`,
 `edc.feature.vault=hashicorp`).
