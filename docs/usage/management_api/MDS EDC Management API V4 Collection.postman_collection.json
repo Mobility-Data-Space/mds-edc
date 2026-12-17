@@ -981,7 +981,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"@context\": \"https://w3id.org/mobility-dataspace/connector/management/v1\",\n  \"@type\": \"TransferRequest\",\n  \"protocol\": \"dataspace-protocol-http:2025-1\",\n  \"counterPartyAddress\": \"{{counterPartyAddress}}\",\n  \"contractId\": \"{{contractId}}\",\n  \"transferType\": \"HttpData-PUSH\",\n  \"dataDestination\": {\n    \"@type\": \"DataAddress\",\n    \"type\": \"HttpData\",\n    \"baseUrl\": \"https://example.com\"\n  }\n}"
+              "raw": "{\n  \"@context\": \"https://w3id.org/mobility-dataspace/connector/management/v1\",\n  \"@type\": \"TransferRequest\",\n  \"protocol\": \"dataspace-protocol-http:2025-1\",\n  \"counterPartyAddress\": \"{{counterPartyAddress}}\",\n  \"contractId\": \"{{contractId}}\",\n  \"transferType\": \"HttpData-PUSH\",\n  \"dataplaneMetadata\": {\n    \"@type\": \"DataplaneMetadata\",\n    \"properties\": {\n      \"https://w3id.org/edc/v0.0.1/ns/type\": \"HttpData\",\n      \"https://w3id.org/edc/v0.0.1/ns/baseUrl\": \"https://example.com\"\n    }\n  }\n}"
             }
           },
           "response": []
@@ -1008,7 +1008,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"@context\": \"https://w3id.org/mobility-dataspace/connector/management/v1\",\n  \"@type\": \"TransferRequest\",\n  \"protocol\": \"dataspace-protocol-http:2025-1\",\n  \"counterPartyAddress\": \"{{counterPartyAddress}}\",\n  \"contractId\": \"{{contractId}}\",\n  \"transferType\": \"AmazonS3-PUSH\",\n  \"dataDestination\": {\n    \"@type\": \"DataAddress\",\n    \"type\": \"AmazonS3\",\n    \"region\": \"us-east-1\",\n    \"bucketName\": \"my-bucket\",\n    \"keyName\": \"my-file.json\"\n  }\n}"
+              "raw": "{\n  \"@context\": \"https://w3id.org/mobility-dataspace/connector/management/v1\",\n  \"@type\": \"TransferRequest\",\n  \"protocol\": \"dataspace-protocol-http:2025-1\",\n  \"counterPartyAddress\": \"{{counterPartyAddress}}\",\n  \"contractId\": \"{{contractId}}\",\n  \"transferType\": \"AmazonS3-PUSH\",\n  \"dataplaneMetadata\": {\n    \"@type\": \"DataplaneMetadata\",\n    \"properties\": {\n      \"https://w3id.org/edc/v0.0.1/ns/type\": \"AmazonS3\",\n      \"https://w3id.org/edc/v0.0.1/ns/region\": \"us-east-1\",\n      \"https://w3id.org/edc/v0.0.1/ns/bucketName\": \"my-bucket\",\n      \"https://w3id.org/edc/v0.0.1/ns/objectName\": \"my-file.json\",\n      \"https://w3id.org/edc/v0.0.1/ns/accessKeyId\": \"AKIA...\",\n      \"https://w3id.org/edc/v0.0.1/ns/secretAccessKey\": \"secret...\"\n    }\n  }\n}"
             }
           },
           "response": []
@@ -1035,7 +1035,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"@context\": \"https://w3id.org/mobility-dataspace/connector/management/v1\",\n  \"@type\": \"TransferRequest\",\n  \"protocol\": \"dataspace-protocol-http:2025-1\",\n  \"counterPartyAddress\": \"{{counterPartyAddress}}\",\n  \"contractId\": \"{{contractId}}\",\n  \"transferType\": \"AzureStorage-PUSH\",\n  \"dataDestination\": {\n    \"@type\": \"DataAddress\",\n    \"type\": \"AzureStorage\",\n    \"account\": \"myaccount\",\n    \"container\": \"mycontainer\",\n    \"blobName\": \"my-file.json\"\n  }\n}"
+              "raw": "{\n  \"@context\": \"https://w3id.org/mobility-dataspace/connector/management/v1\",\n  \"@type\": \"TransferRequest\",\n  \"protocol\": \"dataspace-protocol-http:2025-1\",\n  \"counterPartyAddress\": \"{{counterPartyAddress}}\",\n  \"contractId\": \"{{contractId}}\",\n  \"transferType\": \"AzureStorage-PUSH\",\n  \"dataplaneMetadata\": {\n    \"@type\": \"DataplaneMetadata\",\n    \"properties\": {\n      \"https://w3id.org/edc/v0.0.1/ns/type\": \"AzureStorage\",\n      \"https://w3id.org/edc/v0.0.1/ns/account\": \"myaccount\",\n      \"https://w3id.org/edc/v0.0.1/ns/container\": \"mycontainer\",\n      \"https://w3id.org/edc/v0.0.1/ns/blobName\": \"my-file.json\",\n      \"https://w3id.org/edc/v0.0.1/ns/secret\": \"{\\\"edctype\\\":\\\"dataspaceconnector:azuretoken\\\",\\\"sas\\\":\\\"sv=...&sig=...\\\",\\\"expiration\\\":1234567890}\"\n    }\n  }\n}"
             }
           },
           "response": []

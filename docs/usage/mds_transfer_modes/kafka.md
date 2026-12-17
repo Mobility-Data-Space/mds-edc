@@ -284,7 +284,7 @@ When this property is set on the DataAddress, the provider connector includes `s
 
 ## Consumer: Pull Mode (Kafka-PULL)
 
-The consumer specifies `Kafka-PULL` as the transfer type in the `dataDestination`.
+The consumer specifies `Kafka-PULL` as the `transferType`.
 
 The consumer receives an **Endpoint Data Reference (EDR)** containing:
 
@@ -347,16 +347,12 @@ When the transfer terminates, the provider revokes the consumer's topic access.
 
 ```json
 {
-  "@context": {
-    "@vocab": "https://w3id.org/edc/v0.0.1/ns/"
-  },
+  "@context": "https://w3id.org/mobility-dataspace/connector/management/v1",
   "@type": "TransferRequest",
-  "assetId": "kafka-traffic-events",
+  "protocol": "dataspace-protocol-http:2025-1",
+  "counterPartyAddress": "https://provider.example.com/api/dsp/2025-1",
   "contractId": "contract-agreement-id",
-  "dataDestination": {
-    "@type": "DataAddress",
-    "type": "Kafka-PULL"
-  },
+  "transferType": "Kafka-PULL",
   "callbackAddresses": [
     {
       "@type": "CallbackAddress",
@@ -364,10 +360,7 @@ When the transfer terminates, the provider revokes the consumer's topic access.
       "uri": "http://consumer-backend.example.com/edr",
       "events": ["transfer.process.started"]
     }
-  ],
-  "protocol": "dataspace-protocol-http",
-  "connectorId": "provider-connector-id",
-  "connectorAddress": "https://provider.example.com/protocol"
+  ]
 }
 ```
 

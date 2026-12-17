@@ -22,6 +22,8 @@ Content-Type: application/json
 
 ### PUSH Flow
 
+The data destination is described by the `dataplaneMetadata` properties.
+
 ```http
 POST /v4/transferprocesses
 Content-Type: application/json
@@ -33,10 +35,12 @@ Content-Type: application/json
   "counterPartyAddress": "https://provider.dataspaces.think-it.io/api/dsp/2025-1",
   "contractId": "contract-id",
   "transferType": "HttpData-PUSH",
-  "dataDestination": {
-    "@type": "DataAddress",
-    "type": "HttpData",
-    "baseUrl": "https://example.com"
+  "dataplaneMetadata": {
+    "@type": "DataplaneMetadata",
+    "properties": {
+      "https://w3id.org/edc/v0.0.1/ns/type": "HttpData",
+      "https://w3id.org/edc/v0.0.1/ns/baseUrl": "https://example.com"
+    }
   }
 }
 ```
@@ -54,12 +58,16 @@ Content-Type: application/json
   "counterPartyAddress": "https://provider.dataspaces.think-it.io/api/dsp/2025-1",
   "contractId": "contract-id",
   "transferType": "AmazonS3-PUSH",
-  "dataDestination": {
-    "@type": "DataAddress",
-    "type": "AmazonS3",
-    "region": "us-east-1",
-    "bucketName": "my-bucket",
-    "keyName": "my-file.json"
+  "dataplaneMetadata": {
+    "@type": "DataplaneMetadata",
+    "properties": {
+      "https://w3id.org/edc/v0.0.1/ns/type": "AmazonS3",
+      "https://w3id.org/edc/v0.0.1/ns/region": "us-east-1",
+      "https://w3id.org/edc/v0.0.1/ns/bucketName": "my-bucket",
+      "https://w3id.org/edc/v0.0.1/ns/objectName": "my-file.json",
+      "https://w3id.org/edc/v0.0.1/ns/accessKeyId": "AKIA...",
+      "https://w3id.org/edc/v0.0.1/ns/secretAccessKey": "secret..."
+    }
   }
 }
 ```
@@ -77,12 +85,15 @@ Content-Type: application/json
   "counterPartyAddress": "https://provider.dataspaces.think-it.io/api/dsp/2025-1",
   "contractId": "contract-id",
   "transferType": "AzureStorage-PUSH",
-  "dataDestination": {
-    "@type": "DataAddress",
-    "type": "AzureStorage",
-    "account": "myaccount",
-    "container": "mycontainer",
-    "blobName": "my-file.json"
+  "dataplaneMetadata": {
+    "@type": "DataplaneMetadata",
+    "properties": {
+      "https://w3id.org/edc/v0.0.1/ns/type": "AzureStorage",
+      "https://w3id.org/edc/v0.0.1/ns/account": "myaccount",
+      "https://w3id.org/edc/v0.0.1/ns/container": "mycontainer",
+      "https://w3id.org/edc/v0.0.1/ns/blobName": "my-file.json",
+      "https://w3id.org/edc/v0.0.1/ns/secret": "{\"edctype\":\"dataspaceconnector:azuretoken\",\"sas\":\"sv=...&sig=...\",\"expiration\":1234567890}"
+    }
   }
 }
 ```

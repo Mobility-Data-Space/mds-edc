@@ -21,7 +21,7 @@ The **Data Source** is where the provider's data originates. When creating an as
 
 ### Data Destination (Consumer Side)
 
-The **Data Destination** determines how the data is delivered to the consumer. When initiating a transfer, the consumer specifies the `dataDestination` type.
+The **Data Destination** determines how the data is delivered to the consumer. When initiating a transfer, the consumer specifies the `transferType` and, for PUSH flows, describes the destination in the `dataplaneMetadata`.
 
 **Supported Data Destinations:**
 
