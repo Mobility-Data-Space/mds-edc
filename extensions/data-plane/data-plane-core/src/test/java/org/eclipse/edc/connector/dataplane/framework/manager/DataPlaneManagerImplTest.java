@@ -15,6 +15,7 @@
 package org.eclipse.edc.connector.dataplane.framework.manager;
 
 import org.eclipse.edc.connector.dataplane.spi.DataFlow;
+import org.eclipse.edc.connector.dataplane.spi.DataFlowStates;
 import org.eclipse.edc.connector.dataplane.spi.edr.EndpointDataReferenceServiceRegistry;
 import org.eclipse.edc.connector.dataplane.spi.manager.DataPlaneManager;
 import org.eclipse.edc.connector.dataplane.spi.pipeline.StreamResult;
@@ -48,6 +49,8 @@ import org.eclipse.edc.statemachine.retry.EntityRetryProcessConfiguration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatcher;
 
@@ -635,16 +638,17 @@ class DataPlaneManagerImplTest {
             verifyNoInteractions(transferService);
         }
 
-        @Test
-        void shouldReturnFatalError_whenTransferServiceNotFound() {
-            var dataFlow = dataFlowBuilder().state(RECEIVED.code()).build();
+        @ParameterizedTest
+        @EnumSource(value = DataFlowStates.class, names = { "RECEIVED", "FAILED", "NOTIFIED" })
+        void shouldTerminate_whenTransferServiceNotFound(DataFlowStates state) {
+            var dataFlow = dataFlowBuilder().state(state.code()).build();
             when(store.findByIdAndLease("dataFlowId")).thenReturn(StoreResult.success(dataFlow));
             when(registry.resolveTransferService(any())).thenReturn(null);
 
-            var result = manager.terminate("dataFlowId");
+            var result = manager.terminate("dataFlowId", "test-reason");
 
-            assertThat(result).isFailed().extracting(ResponseFailure::status).isEqualTo(FATAL_ERROR);
-            verify(store, never()).save(any());
+            assertThat(result).isSucceeded();
+            verify(store).save(argThat(d -> d.getState() == TERMINATED.code()));
             verifyNoInteractions(transferService);
         }
 
@@ -1124,15 +1128,15 @@ class DataPlaneManagerImplTest {
         }
 
         @Test
-        void shouldReturnFatalError_whenTransferServiceNotFound() {
+        void shouldSuspend_whenTransferServiceNotFound() {
             var dataFlow = dataFlowBuilder().state(RECEIVED.code()).build();
             when(store.findByIdAndLease("dataFlowId")).thenReturn(StoreResult.success(dataFlow));
             when(registry.resolveTransferService(any())).thenReturn(null);
 
             var result = manager.suspend("dataFlowId");
 
-            assertThat(result).isFailed().extracting(ResponseFailure::status).isEqualTo(FATAL_ERROR);
-            verify(store, never()).save(any());
+            assertThat(result).isSucceeded();
+            verify(store).save(argThat(d -> d.getState() == SUSPENDED.code()));
             verifyNoInteractions(transferService);
         }
 

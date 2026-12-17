@@ -347,7 +347,8 @@ public class DataPlaneManagerImpl extends AbstractStateEntityManager<DataFlow, D
             var transferService = transferServiceRegistry.resolveTransferService(dataFlow.toRequest());
 
             if (transferService == null) {
-                return StatusResult.failure(FATAL_ERROR, "TransferService cannot be resolved for DataFlow %s".formatted(dataFlow.getId()));
+                monitor.warning("TransferService cannot be resolved for DataFlow '%s', so no transfer can be running: nothing to stop.".formatted(dataFlow.getId()));
+                return StatusResult.success(dataFlow);
             }
 
             var terminateResult = transferService.terminate(dataFlow);
