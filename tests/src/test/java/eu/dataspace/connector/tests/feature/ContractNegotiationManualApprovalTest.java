@@ -209,7 +209,8 @@ public class ContractNegotiationManualApprovalTest {
             var contractNegotiationFinalized = consumer.waitForEvent("ContractNegotiationFinalized");
 
             assertThat(contractNegotiationFinalized.getJsonObject("payload").getString("contractNegotiationId")).isEqualTo(consumerNegotiationId);
-            assertThat(consumer.getContractNegotiationState(consumerNegotiationId)).isEqualTo(FINALIZED.name());
+            // the callbacks are transactional: the event is sent before the new state is committed
+            await().untilAsserted(() -> assertThat(consumer.getContractNegotiationState(consumerNegotiationId)).isEqualTo(FINALIZED.name()));
         }
 
         @Test
@@ -227,7 +228,8 @@ public class ContractNegotiationManualApprovalTest {
             var contractNegotiationTerminated = consumer.waitForEvent("ContractNegotiationTerminated");
 
             assertThat(contractNegotiationTerminated.getJsonObject("payload").getString("contractNegotiationId")).isEqualTo(consumerNegotiationId);
-            assertThat(consumer.getContractNegotiationState(consumerNegotiationId)).isEqualTo(TERMINATED.name());
+            // the callbacks are transactional: the event is sent before the new state is committed
+            await().untilAsserted(() -> assertThat(consumer.getContractNegotiationState(consumerNegotiationId)).isEqualTo(TERMINATED.name()));
         }
 
         @Test
