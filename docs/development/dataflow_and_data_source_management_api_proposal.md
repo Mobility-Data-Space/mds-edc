@@ -93,6 +93,9 @@ does (`webService.registerResource(...)` + a `JerseyJsonLdInterceptor` bound to 
 `DataAddress`. The `GET .../dataaddress` endpoint returns the flow's **source** `DataAddress` (`getSource()`);
 `getActualSource()` and `getDestination()` are available if a different address is wanted.
 
+The `POST .../request` response doesn't include the `source` and `destination` addresses: they can carry credentials
+(a destination carries them inline), which must not be readable through the Management API.
+
 #### The one real change: querying the store
 
 `DataPlaneStore` extends `StateEntityStore`, which exposes only `findById`, `nextNotLeased` and the lease operations —

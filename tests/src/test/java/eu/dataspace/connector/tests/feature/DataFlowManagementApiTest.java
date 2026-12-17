@@ -14,15 +14,23 @@ import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
+import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.ok;
+import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static jakarta.json.Json.createObjectBuilder;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.eclipse.edc.connector.controlplane.transfer.spi.types.TransferProcessStates.STARTED;
+import static org.eclipse.edc.connector.controlplane.transfer.spi.types.TransferProcessStates.COMPLETED;
 import static org.eclipse.edc.jsonld.spi.JsonLdKeywords.ID;
+import static org.eclipse.edc.jsonld.spi.JsonLdKeywords.TYPE;
 import static org.eclipse.edc.spi.constants.CoreConstants.EDC_NAMESPACE;
 
 class DataFlowManagementApiTest {
@@ -109,6 +117,50 @@ class DataFlowManagementApiTest {
                     assertThat(dataAddress).contains("endpoint");
                 });
             } finally {
+                providerDataSource.stop();
+            }
+        }
+
+        @Test
+        void shouldNotReturnDataAddresses_whenQueryingDataFlows() {
+            var authCode = "auth-code-" + UUID.randomUUID();
+            var providerDataSource = new WireMockServer(Ports.getFreePort());
+            providerDataSource.stubFor(get(urlPathEqualTo("/source")).willReturn(ok("data")));
+            providerDataSource.start();
+            var consumerDataDestination = new WireMockServer(Ports.getFreePort());
+            consumerDataDestination.stubFor(post(urlPathEqualTo("/destination")).willReturn(ok()));
+            consumerDataDestination.start();
+
+            try {
+                var assetId = provider.createOffer(Map.of(
+                        EDC_NAMESPACE + "type", "HttpData",
+                        EDC_NAMESPACE + "baseUrl", "http://localhost:%s/source".formatted(providerDataSource.port())
+                ));
+
+                var destination = createObjectBuilder()
+                        .add(TYPE, EDC_NAMESPACE + "DataAddress")
+                        .add(EDC_NAMESPACE + "type", "HttpData")
+                        .add(EDC_NAMESPACE + "baseUrl", "http://localhost:%s/destination".formatted(consumerDataDestination.port()))
+                        .add(EDC_NAMESPACE + "authKey", "X-Api-Key")
+                        .add(EDC_NAMESPACE + "authCode", authCode)
+                        .build();
+
+                var consumerTransferProcessId = consumer.requestAssetFrom(assetId, provider)
+                        .withTransferType("HttpData-PUSH")
+                        .withDestination(destination)
+                        .execute();
+
+                consumer.awaitTransferToBeInState(consumerTransferProcessId, COMPLETED);
+
+                consumerDataDestination.verify(postRequestedFor(urlPathEqualTo("/destination")).withHeader("X-Api-Key", equalTo(authCode)));
+
+                assertThat(List.of(consumer.requestDataFlows(), provider.requestDataFlows())).allSatisfy(flows -> {
+                    assertThat(flows).isNotEmpty().allSatisfy(flow -> assertThat(flow.asJsonObject())
+                            .doesNotContainKeys("source", "destination", EDC_NAMESPACE + "source", EDC_NAMESPACE + "destination"));
+                    assertThat(flows.toString()).doesNotContain(authCode);
+                });
+            } finally {
+                consumerDataDestination.stop();
                 providerDataSource.stop();
             }
         }

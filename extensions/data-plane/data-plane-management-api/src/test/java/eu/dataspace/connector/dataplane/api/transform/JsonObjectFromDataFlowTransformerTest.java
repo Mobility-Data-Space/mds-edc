@@ -13,7 +13,6 @@ import java.util.Map;
 import static eu.dataspace.connector.dataplane.api.transform.JsonObjectFromDataFlowTransformer.DATA_FLOW_AGREEMENT_ID;
 import static eu.dataspace.connector.dataplane.api.transform.JsonObjectFromDataFlowTransformer.DATA_FLOW_ASSET_ID;
 import static eu.dataspace.connector.dataplane.api.transform.JsonObjectFromDataFlowTransformer.DATA_FLOW_PARTICIPANT_ID;
-import static eu.dataspace.connector.dataplane.api.transform.JsonObjectFromDataFlowTransformer.DATA_FLOW_SOURCE;
 import static eu.dataspace.connector.dataplane.api.transform.JsonObjectFromDataFlowTransformer.DATA_FLOW_STATE;
 import static eu.dataspace.connector.dataplane.api.transform.JsonObjectFromDataFlowTransformer.DATA_FLOW_TRANSFER_TYPE;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -21,13 +20,11 @@ import static org.eclipse.edc.jsonld.spi.JsonLdKeywords.ID;
 import static org.eclipse.edc.connector.dataplane.spi.DataFlowStates.STARTED;
 import static org.eclipse.edc.jsonld.spi.JsonLdKeywords.TYPE;
 import static org.eclipse.edc.spi.types.domain.transfer.FlowType.PULL;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 class JsonObjectFromDataFlowTransformerTest {
 
@@ -37,8 +34,6 @@ class JsonObjectFromDataFlowTransformerTest {
     @Test
     void transform() {
         var context = mock(TransformerContext.class);
-        var sourceJson = factory.createObjectBuilder().add("type", "HttpData").build();
-        when(context.transform(isA(DataAddress.class), eq(jakarta.json.JsonObject.class))).thenReturn(sourceJson);
 
         var dataFlow = DataFlow.Builder.newInstance()
                 .id("flow-id")
@@ -47,7 +42,8 @@ class JsonObjectFromDataFlowTransformerTest {
                 .agreementId("agreement-id")
                 .participantId("participant-id")
                 .transferType(new TransferType("HttpData", PULL))
-                .source(DataAddress.Builder.newInstance().type("HttpData").property("keyName", "alias").build())
+                .source(DataAddress.Builder.newInstance().type("HttpData").property("authCode", "source-secret").build())
+                .destination(DataAddress.Builder.newInstance().type("HttpData").property("authCode", "destination-secret").build())
                 .build();
 
         var result = transformer.transform(dataFlow, context);
@@ -60,7 +56,9 @@ class JsonObjectFromDataFlowTransformerTest {
         assertThat(result.getString(DATA_FLOW_AGREEMENT_ID)).isEqualTo("agreement-id");
         assertThat(result.getString(DATA_FLOW_PARTICIPANT_ID)).isEqualTo("participant-id");
         assertThat(result.getString(DATA_FLOW_TRANSFER_TYPE)).isEqualTo("HttpData-PULL");
-        assertThat(result.getJsonObject(DATA_FLOW_SOURCE)).isEqualTo(sourceJson);
+        assertThat(result.keySet()).noneMatch(key -> key.endsWith("source") || key.endsWith("destination"));
+        assertThat(result.toString()).doesNotContain("source-secret").doesNotContain("destination-secret");
+        verify(context, never()).transform(any(), any());
         verify(context, never()).reportProblem(anyString());
     }
 
@@ -74,7 +72,6 @@ class JsonObjectFromDataFlowTransformerTest {
 
         assertThat(result).isNotNull();
         assertThat(result.containsKey(DATA_FLOW_ASSET_ID)).isFalse();
-        assertThat(result.containsKey(DATA_FLOW_SOURCE)).isFalse();
         verify(context, never()).reportProblem(anyString());
     }
 }
