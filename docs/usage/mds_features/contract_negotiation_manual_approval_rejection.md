@@ -103,9 +103,17 @@ Then use it as contract policy:
 
 ### Deprecated: `manualApproval` contract definition property
 
-Setting the private property `https://w3id.org/edc/v0.0.1/ns/manualApproval = true` on the contract definition still
-holds negotiations, but it is **deprecated** and will be removed: it is not visible to consumers, and a warning is logged
-every time it is used. Replace it with a contract policy carrying the `ManualApproval` constraint.
+Setting the private property `https://w3id.org/edc/v0.0.1/ns/manualApproval` to the string `"true"` on the contract definition still holds negotiations, but it is **deprecated** and will be removed: it is not visible to consumers, and a warning is logged every time it is used. Replace it with a contract policy carrying the `ManualApproval` constraint.
+
+```json
+"privateProperties": {
+  "manualApproval": "true"
+}
+```
+
+> **Important**: the value must be the string `"true"`. The JSON boolean `true` is ignored: the negotiation is finalized
+> without approval and no warning is logged. Earlier versions of this page showed the boolean, so check existing contract
+> definitions and replace it.
 
 ## Provider Workflow
 
