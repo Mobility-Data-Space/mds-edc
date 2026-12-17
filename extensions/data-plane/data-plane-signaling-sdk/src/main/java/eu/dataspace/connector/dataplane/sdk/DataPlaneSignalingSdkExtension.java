@@ -5,10 +5,12 @@ import okhttp3.MediaType;
 import okhttp3.Request;
 import okhttp3.RequestBody;
 import org.eclipse.dataplane.Dataplane;
+import org.eclipse.dataplane.domain.registration.Authorization;
 import org.eclipse.dataplane.domain.registration.AuthorizationProfile;
 import org.eclipse.dataplane.domain.registration.ControlPlaneRegistrationMessage;
 import org.eclipse.dataplane.domain.registration.DataPlaneRegistrationMessage;
 import org.eclipse.dataplane.domain.registration.Oauth2ClientCredentialsAuthorization;
+import org.eclipse.dataplane.domain.registration.Oauth2TokenExchangeAuthorization;
 import org.eclipse.dataplane.port.DataPlaneSignalingApiController;
 import org.eclipse.dataplane.store.InMemoryControlPlaneStore;
 import org.eclipse.dataplane.store.Stores;
@@ -41,6 +43,7 @@ import org.eclipse.edc.web.spi.configuration.PortMappingRegistry;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.net.URI;
+import java.nio.file.Path;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -54,8 +57,14 @@ import static tools.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROP
  * <p>
  * The control plane is registered at boot from the configuration, the data plane registers itself on the control
  * plane at start through its management API, if the registration is enabled. Both directions are authorized with the
- * {@code oauth2_client_credentials} profile: the data plane client id is its component id, the control plane one is
- * its id.
+ * same profile:
+ * <ul>
+ *     <li>{@code oauth2_client_credentials} (default): the data plane client id is its component id, the control plane
+ *     one is its id</li>
+ *     <li>{@code oauth2_token_exchange}: each side exchanges its workload credential (e.g. a projected Kubernetes
+ *     ServiceAccount token) for a JWT at a token exchange broker like <a href="https://github.com/eclipse-cfm/jwtlet">jwtlet</a>,
+ *     the data plane tokens speak for its component id, the control plane ones for its id</li>
+ * </ul>
  */
 @Extension(DataPlaneSignalingSdkExtension.NAME)
 @Provides(TransferProcessApiClient.class)
@@ -65,6 +74,9 @@ public class DataPlaneSignalingSdkExtension implements ServiceExtension {
 
     static final String API_CONTEXT = "signaling";
     static final String OAUTH2_CLIENT_CREDENTIALS = "oauth2_client_credentials";
+    static final String OAUTH2_TOKEN_EXCHANGE = Oauth2TokenExchangeAuthorization.TYPE;
+    static final String DEFAULT_TOKEN_EXCHANGE_AUDIENCE = "edcv";
+    static final String DEFAULT_SUBJECT_TOKEN_PATH = "/var/run/secrets/kubernetes.io/serviceaccount/token";
     private static final int DEFAULT_SIGNALING_PORT = 8186;
     private static final String DEFAULT_SIGNALING_PATH = "/api/signaling";
     private static final String DATAFLOWS_PATH = "/v1/dataflows";
@@ -76,21 +88,41 @@ public class DataPlaneSignalingSdkExtension implements ServiceExtension {
     @Setting(key = "edc.dataplane.signaling.endpoint", required = false,
             description = "Base URL through which the control plane reaches the signaling API, without the '/v1/dataflows' path. Defaults to http://<hostname>:<port><path>")
     private String signalingEndpoint;
-    @Setting(key = "edc.dataplane.signaling.oauth2.token.url", description = "Token endpoint of the OAuth2 authorization server that authorizes the signaling between control plane and data plane")
-    private String tokenUrl;
-    @Setting(key = "edc.dataplane.signaling.oauth2.jwks.url", description = "JWKS endpoint of the OAuth2 authorization server, to verify the tokens of the signaling requests")
+    @Setting(key = "edc.dataplane.signaling.authorization", defaultValue = OAUTH2_CLIENT_CREDENTIALS,
+            description = "Authorization profile of the signaling between control plane and data plane: '" + OAUTH2_CLIENT_CREDENTIALS + "' or '" + OAUTH2_TOKEN_EXCHANGE + "'")
+    private String authorizationType;
+    @Setting(key = "edc.dataplane.signaling.oauth2.jwks.url", description = "JWKS endpoint of the OAuth2 authorization server (or token exchange broker), to verify the tokens of the signaling requests")
     private String jwksUrl;
-    @Setting(key = "edc.dataplane.signaling.oauth2.issuer", description = "Expected 'iss' claim of the tokens of the signaling requests, as issued by the OAuth2 authorization server")
+    @Setting(key = "edc.dataplane.signaling.oauth2.issuer", description = "Expected 'iss' claim of the tokens of the signaling requests, as issued by the OAuth2 authorization server (or token exchange broker)")
     private String issuer;
     @Setting(key = "edc.dataplane.signaling.oauth2.audience", required = false,
-            description = "Expected 'aud' claim of the tokens of the signaling requests. Defaults to the data plane id ('edc.component.id')")
+            description = "Expected 'aud' claim of the tokens of the signaling requests. Defaults to the data plane id ('edc.component.id') with '" + OAUTH2_CLIENT_CREDENTIALS
+                    + "', to 'edc.dataplane.signaling.oauth2.tokenexchange.audience' with '" + OAUTH2_TOKEN_EXCHANGE + "'")
     private String audience;
-    @Setting(key = "edc.dataplane.signaling.oauth2.client.secret.alias", description = "Vault alias of the data plane OAuth2 client secret, whose client id is the data plane id ('edc.component.id')")
+    @Setting(key = "edc.dataplane.signaling.oauth2.token.url", required = false,
+            description = "'" + OAUTH2_CLIENT_CREDENTIALS + "': token endpoint of the OAuth2 authorization server that authorizes the signaling between control plane and data plane")
+    private String tokenUrl;
+    @Setting(key = "edc.dataplane.signaling.oauth2.client.secret.alias", required = false,
+            description = "'" + OAUTH2_CLIENT_CREDENTIALS + "': vault alias of the data plane OAuth2 client secret, whose client id is the data plane id ('edc.component.id')")
     private String clientSecretAlias;
+    @Setting(key = "edc.dataplane.signaling.oauth2.tokenexchange.url", required = false,
+            description = "'" + OAUTH2_TOKEN_EXCHANGE + "': token exchange endpoint of the broker (e.g. http://jwtlet:8080/token), used by both control plane and data plane")
+    private String tokenExchangeUrl;
+    @Setting(key = "edc.dataplane.signaling.oauth2.tokenexchange.scope", required = false,
+            description = "'" + OAUTH2_TOKEN_EXCHANGE + "': scope requested by the data plane to the broker, the control plane requires the tokens to carry one")
+    private String tokenExchangeScope;
+    @Setting(key = "edc.dataplane.signaling.oauth2.tokenexchange.audience", defaultValue = DEFAULT_TOKEN_EXCHANGE_AUDIENCE,
+            description = "'" + OAUTH2_TOKEN_EXCHANGE + "': audience requested by the data plane to the broker")
+    private String tokenExchangeAudience;
+    @Setting(key = "edc.dataplane.signaling.oauth2.tokenexchange.subjecttokenpath", defaultValue = DEFAULT_SUBJECT_TOKEN_PATH,
+            description = "'" + OAUTH2_TOKEN_EXCHANGE + "': file of the workload credential (e.g. a projected Kubernetes ServiceAccount token) presented to the broker")
+    private String subjectTokenPath;
 
-    @Setting(key = "edc.dataplane.controlplane.id", description = "Id of the control plane, that is also its OAuth2 client id")
+    @Setting(key = "edc.dataplane.controlplane.id", description = "Id of the control plane: its OAuth2 client id with '" + OAUTH2_CLIENT_CREDENTIALS
+            + "', the resource its tokens speak for with '" + OAUTH2_TOKEN_EXCHANGE + "'")
     private String controlPlaneId;
-    @Setting(key = "edc.dataplane.controlplane.oauth2.client.secret.alias", description = "Vault alias of the control plane OAuth2 client secret, sent to the control plane at registration")
+    @Setting(key = "edc.dataplane.controlplane.oauth2.client.secret.alias", required = false,
+            description = "'" + OAUTH2_CLIENT_CREDENTIALS + "': vault alias of the control plane OAuth2 client secret, sent to the control plane at registration")
     private String controlPlaneClientSecretAlias;
     @Setting(key = "edc.dataplane.controlplane.signaling.url", description = "Base URL of the control plane signaling API (e.g. http://control-plane:8182/api/signaling)")
     private String controlPlaneSignalingUrl;
@@ -152,7 +184,7 @@ public class DataPlaneSignalingSdkExtension implements ServiceExtension {
                 .id(context.getComponentId())
                 .endpoint(URI.create(endpoint))
                 .stores(new Stores(new DataPlaneStoreDataFlowStore(dataPlaneStore), new InMemoryControlPlaneStore(objectMapper)))
-                .registerAuthorization(new Oauth2ClientCredentialsAuthorization(jwksUrl, issuer, ofNullable(audience).orElseGet(context::getComponentId)))
+                .registerAuthorization(authorization())
                 .onPrepare(handlers::onPrepare)
                 .onStart(handlers::onStart)
                 .onResume(handlers::onResume)
@@ -162,12 +194,7 @@ public class DataPlaneSignalingSdkExtension implements ServiceExtension {
                 .onCompleted(handlers::acknowledge)
                 .build();
 
-        var controlPlaneAuthorization = new AuthorizationProfile(OAUTH2_CLIENT_CREDENTIALS)
-                .withAttribute("tokenEndpoint", tokenUrl)
-                .withAttribute("clientId", context.getComponentId())
-                .withAttribute("clientSecret", resolveSecret(clientSecretAlias));
-
-        dataplane.registerControlPlane(new ControlPlaneRegistrationMessage(controlPlaneId, URI.create(controlPlaneSignalingUrl), controlPlaneAuthorization))
+        dataplane.registerControlPlane(new ControlPlaneRegistrationMessage(controlPlaneId, URI.create(controlPlaneSignalingUrl), controlPlaneAuthorizationProfile()))
                 .orElseThrow(e -> new EdcException("Cannot register control plane %s: %s".formatted(controlPlaneId, e.getMessage()), e));
 
         webService.registerResource(API_CONTEXT, new DataPlaneSignalingApiController(dataplane));
@@ -208,13 +235,7 @@ public class DataPlaneSignalingSdkExtension implements ServiceExtension {
         var profiles = DataFlowMappings.supportedTransferTypes(context.getService(PipelineService.class),
                 context.getService(EndpointDataReferenceServiceRegistry.class));
 
-        var authorization = new AuthorizationProfile(OAUTH2_CLIENT_CREDENTIALS)
-                .withAttribute("tokenEndpoint", tokenUrl)
-                .withAttribute("clientId", controlPlaneId)
-                .withAttribute("clientSecret", resolveSecret(controlPlaneClientSecretAlias))
-                .withAttribute("jwksUri", jwksUrl);
-
-        var registration = new DataPlaneRegistrationMessage(context.getComponentId(), URI.create(endpoint), profiles, Set.of(), authorization);
+        var registration = new DataPlaneRegistrationMessage(context.getComponentId(), URI.create(endpoint), profiles, Set.of(), dataPlaneAuthorizationProfile());
 
         var requestBuilder = new Request.Builder()
                 .url(controlPlaneManagementUrl + "/v4/dataplanes")
@@ -230,6 +251,81 @@ public class DataPlaneSignalingSdkExtension implements ServiceExtension {
             return Result.failure("Control plane responded %d: %s".formatted(response.code(), response.body().string()));
         } catch (Exception e) {
             return Result.failure("Control plane not reachable: " + e.getMessage());
+        }
+    }
+
+    /**
+     * The authorization of the signaling requests: verifies the control plane tokens and obtains the data plane ones.
+     */
+    private Authorization authorization() {
+        return switch (authorizationType) {
+            case OAUTH2_CLIENT_CREDENTIALS -> {
+                required(tokenUrl, "edc.dataplane.signaling.oauth2.token.url");
+                required(clientSecretAlias, "edc.dataplane.signaling.oauth2.client.secret.alias");
+                required(controlPlaneClientSecretAlias, "edc.dataplane.controlplane.oauth2.client.secret.alias");
+                yield new Oauth2ClientCredentialsAuthorization(jwksUrl, issuer, expectedAudience());
+            }
+            case OAUTH2_TOKEN_EXCHANGE -> {
+                required(tokenExchangeUrl, "edc.dataplane.signaling.oauth2.tokenexchange.url");
+                required(tokenExchangeScope, "edc.dataplane.signaling.oauth2.tokenexchange.scope");
+                yield Oauth2TokenExchangeAuthorization.newInstance()
+                        .jwksUri(jwksUrl)
+                        .issuer(issuer)
+                        .audience(expectedAudience())
+                        .tokenExchangeEndpoint(tokenExchangeUrl)
+                        .resource(context.getComponentId())
+                        .exchangeAudience(tokenExchangeAudience)
+                        .scope(tokenExchangeScope)
+                        .workloadCredentialFile(Path.of(subjectTokenPath))
+                        .build();
+            }
+            default -> throw new EdcException("Unsupported 'edc.dataplane.signaling.authorization' '%s', expected '%s' or '%s'"
+                    .formatted(authorizationType, OAUTH2_CLIENT_CREDENTIALS, OAUTH2_TOKEN_EXCHANGE));
+        };
+    }
+
+    /**
+     * The profile the data plane uses to call the control plane. With token exchange the SDK uses only its own
+     * configuration, never the profile attributes.
+     */
+    private AuthorizationProfile controlPlaneAuthorizationProfile() {
+        if (OAUTH2_TOKEN_EXCHANGE.equals(authorizationType)) {
+            return new AuthorizationProfile(OAUTH2_TOKEN_EXCHANGE);
+        }
+        return new AuthorizationProfile(OAUTH2_CLIENT_CREDENTIALS)
+                .withAttribute("tokenEndpoint", tokenUrl)
+                .withAttribute("clientId", context.getComponentId())
+                .withAttribute("clientSecret", resolveSecret(clientSecretAlias));
+    }
+
+    /**
+     * The profile the control plane uses to call the data plane and to verify its calls, sent at registration.
+     */
+    private AuthorizationProfile dataPlaneAuthorizationProfile() {
+        if (OAUTH2_TOKEN_EXCHANGE.equals(authorizationType)) {
+            return new AuthorizationProfile(OAUTH2_TOKEN_EXCHANGE)
+                    .withAttribute("tokenExchangeEndpoint", tokenExchangeUrl)
+                    .withAttribute("issuer", issuer)
+                    .withAttribute("jwksUri", jwksUrl)
+                    .withAttribute("resource", controlPlaneId)
+                    .withAttribute("audience", expectedAudience());
+        }
+        return new AuthorizationProfile(OAUTH2_CLIENT_CREDENTIALS)
+                .withAttribute("tokenEndpoint", tokenUrl)
+                .withAttribute("clientId", controlPlaneId)
+                .withAttribute("clientSecret", resolveSecret(controlPlaneClientSecretAlias))
+                .withAttribute("jwksUri", jwksUrl);
+    }
+
+    private String expectedAudience() {
+        return ofNullable(audience).orElseGet(() -> OAUTH2_TOKEN_EXCHANGE.equals(authorizationType)
+                ? tokenExchangeAudience
+                : context.getComponentId());
+    }
+
+    private void required(String value, String key) {
+        if (value == null) {
+            throw new EdcException("'%s' is required by the '%s' signaling authorization".formatted(key, authorizationType));
         }
     }
 

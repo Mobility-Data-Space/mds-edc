@@ -40,6 +40,7 @@ public class MdsDataPlane implements BeforeAllCallback, AfterAllCallback {
     private final LazySupplier<Integer> signalingPort = new LazySupplier<>(Ports::getFreePort);
     private final LazySupplier<Integer> apiPort = new LazySupplier<>(Ports::getFreePort);
     private TestRuntime runtime;
+    private boolean tokenExchange;
 
     public MdsDataPlane(String name, MdsParticipant controlPlane, VaultExtension vault, PostgresqlExtension postgres,
                         SignalingAuthorizationServerExtension authorizationServer) {
@@ -65,6 +66,19 @@ public class MdsDataPlane implements BeforeAllCallback, AfterAllCallback {
             runtime.shutdown();
             runtime = null;
         }
+    }
+
+    /**
+     * Authorize the signaling with the {@code oauth2_token_exchange} profile instead of {@code oauth2_client_credentials}:
+     * configures the control plane too, so it must be called before the control plane boots.
+     */
+    public MdsDataPlane tokenExchange() {
+        tokenExchange = true;
+        controlPlane.configurationProvider(() -> ConfigFactory.fromMap(Map.of(
+                "edc.dps.oauth2.tokenexchange.subjecttokenpath", authorizationServer.workloadCredentialFile(controlPlane.getId()).toString(),
+                "edc.dps.oauth2.tokenexchange.scope", "signaling"
+        )));
+        return this;
     }
 
     public MdsDataPlane configurationProvider(Supplier<Config> configurationProvider) {
@@ -115,16 +129,23 @@ public class MdsDataPlane implements BeforeAllCallback, AfterAllCallback {
                         entry("edc.core.retry.retries.max", "0"),
                         entry("edc.transfer.proxy.token.verifier.publickey.alias", "public-key-alias"),
                         entry("edc.transfer.proxy.token.signer.privatekey.alias", "private-key-alias"),
-                        entry("edc.dataplane.signaling.oauth2.token.url", authorizationServer.tokenUrl()),
                         entry("edc.dataplane.signaling.oauth2.jwks.url", authorizationServer.jwksUrl()),
                         entry("edc.dataplane.signaling.oauth2.issuer", authorizationServer.tokenUrl()),
-                        entry("edc.dataplane.signaling.oauth2.client.secret.alias", name + "-signaling-client-secret"),
                         entry("edc.dataplane.controlplane.id", controlPlane.getId()),
-                        entry("edc.dataplane.controlplane.oauth2.client.secret.alias", name + "-controlplane-client-secret"),
                         entry("edc.dataplane.controlplane.signaling.url", controlPlane.getSignalingEndpoint().toString()),
                         entry("edc.dataplane.controlplane.registration.enabled", "true"),
                         entry("edc.dataplane.controlplane.management.url", controlPlane.getManagementEndpoint().toString()),
                         entry("edc.dataplane.controlplane.management.auth.key.alias", name + "-management-api-key")
+                )))
+                .configurationProvider(() -> ConfigFactory.fromMap(tokenExchange ? Map.of(
+                        "edc.dataplane.signaling.authorization", "oauth2_token_exchange",
+                        "edc.dataplane.signaling.oauth2.tokenexchange.url", authorizationServer.tokenUrl(),
+                        "edc.dataplane.signaling.oauth2.tokenexchange.scope", "signaling",
+                        "edc.dataplane.signaling.oauth2.tokenexchange.subjecttokenpath", authorizationServer.workloadCredentialFile(name).toString()
+                ) : Map.of(
+                        "edc.dataplane.signaling.oauth2.token.url", authorizationServer.tokenUrl(),
+                        "edc.dataplane.signaling.oauth2.client.secret.alias", name + "-signaling-client-secret",
+                        "edc.dataplane.controlplane.oauth2.client.secret.alias", name + "-controlplane-client-secret"
                 )));
         configurationProviders.forEach(runtime::configurationProvider);
         systemProperties.forEach(runtime::systemProperties);

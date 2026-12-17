@@ -20,6 +20,8 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Date;
@@ -31,14 +33,23 @@ import static java.util.stream.Collectors.toMap;
 import static org.eclipse.edc.util.io.Ports.getFreePort;
 
 /**
- * Minimal OAuth2 authorization server for the Data Plane Signaling {@code oauth2_client_credentials} profile: it
- * issues, through the client credentials grant, JWTs whose subject is the client id and whose audience is the one
- * registered for the client, and exposes the JWKS to verify them.
+ * Minimal OAuth2 authorization server for the Data Plane Signaling authorization profiles, that exposes the JWKS to
+ * verify the JWTs it issues:
+ * <ul>
+ *     <li>{@code oauth2_client_credentials}: through the client credentials grant, JWTs whose subject is the client id
+ *     and whose audience is the one registered for the client</li>
+ *     <li>{@code oauth2_token_exchange}: as <a href="https://github.com/eclipse-cfm/jwtlet">jwtlet</a> does, through the
+ *     token exchange grant (RFC 8693), JWTs whose subject is the requested resource, if the workload credential
+ *     presented as subject token is allowed to speak for it, with the requested audience and scope</li>
+ * </ul>
  */
 public class SignalingAuthorizationServerExtension implements BeforeAllCallback, AfterAllCallback {
 
     private final int port = getFreePort();
+    private static final String TOKEN_EXCHANGE_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:token-exchange";
+
     private final Map<String, Client> clients = new ConcurrentHashMap<>();
+    private final Map<String, String> workloadCredentials = new ConcurrentHashMap<>();
     private final RSAKey key;
     private HttpServer server;
 
@@ -71,6 +82,22 @@ public class SignalingAuthorizationServerExtension implements BeforeAllCallback,
         return clients.computeIfAbsent(clientId, k -> new Client(UUID.randomUUID().toString(), audience)).secret();
     }
 
+    /**
+     * Create a workload credential allowed to speak for the resource in the token exchange, returning the file it is
+     * written to, as a projected Kubernetes ServiceAccount token is.
+     */
+    public Path workloadCredentialFile(String resource) {
+        try {
+            var credential = UUID.randomUUID().toString();
+            workloadCredentials.put(credential, resource);
+            var file = Files.createTempFile("workload-credential", ".token");
+            file.toFile().deleteOnExit();
+            return Files.writeString(file, credential);
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
     public String tokenUrl() {
         return "http://localhost:%d/token".formatted(port);
     }
@@ -85,24 +112,34 @@ public class SignalingAuthorizationServerExtension implements BeforeAllCallback,
                 .filter(it -> it.length == 2)
                 .collect(toMap(it -> URLDecoder.decode(it[0], StandardCharsets.UTF_8), it -> URLDecoder.decode(it[1], StandardCharsets.UTF_8), (a, b) -> a));
 
-        var clientId = form.get("client_id");
-        var client = clientId == null ? null : clients.get(clientId);
-        if (!"client_credentials".equals(form.get("grant_type")) || client == null || !client.secret().equals(form.get("client_secret"))) {
-            respond(exchange, 401, Json.createObjectBuilder().add("error", "invalid_client").build().toString());
-            return;
-        }
-
         var now = Instant.now();
         var claims = new JWTClaimsSet.Builder()
                 .issuer(tokenUrl())
-                .subject(clientId)
-                .audience(client.audience())
                 .jwtID(UUID.randomUUID().toString())
                 .issueTime(Date.from(now))
-                .expirationTime(Date.from(now.plusSeconds(300)))
-                .build();
+                .expirationTime(Date.from(now.plusSeconds(300)));
+
+        if (TOKEN_EXCHANGE_GRANT_TYPE.equals(form.get("grant_type"))) {
+            var resource = form.get("resource");
+            var subjectToken = form.get("subject_token");
+            var scope = form.get("scope");
+            if (resource == null || subjectToken == null || scope == null || !resource.equals(workloadCredentials.get(subjectToken))) {
+                respond(exchange, 400, Json.createObjectBuilder().add("error", "invalid_grant").build().toString());
+                return;
+            }
+            claims.subject(resource).audience(form.getOrDefault("audience", "edcv")).claim("scope", scope);
+        } else {
+            var clientId = form.get("client_id");
+            var client = clientId == null ? null : clients.get(clientId);
+            if (!"client_credentials".equals(form.get("grant_type")) || client == null || !client.secret().equals(form.get("client_secret"))) {
+                respond(exchange, 401, Json.createObjectBuilder().add("error", "invalid_client").build().toString());
+                return;
+            }
+            claims.subject(clientId).audience(client.audience());
+        }
+
         try {
-            var jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build(), claims);
+            var jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build(), claims.build());
             jwt.sign(new RSASSASigner(key));
             var body = Json.createObjectBuilder()
                     .add("access_token", jwt.serialize())
