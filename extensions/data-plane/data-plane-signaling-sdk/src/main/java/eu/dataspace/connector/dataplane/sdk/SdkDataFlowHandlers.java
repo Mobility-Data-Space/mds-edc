@@ -6,7 +6,6 @@ import org.eclipse.edc.connector.dataplane.spi.manager.DataPlaneManager;
 import org.eclipse.edc.spi.EdcException;
 import org.eclipse.edc.spi.response.StatusResult;
 
-import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -16,21 +15,18 @@ import java.util.function.Supplier;
 public class SdkDataFlowHandlers {
 
     private final Supplier<DataPlaneManager> dataPlaneManager;
-    private final Function<String, String> secretResolver;
 
     /**
      * Constructor.
      *
      * @param dataPlaneManager the data plane manager supplier: it is provided by an extension that depends on this one
-     * @param secretResolver   resolves the destination secrets
      */
-    public SdkDataFlowHandlers(Supplier<DataPlaneManager> dataPlaneManager, Function<String, String> secretResolver) {
+    public SdkDataFlowHandlers(Supplier<DataPlaneManager> dataPlaneManager) {
         this.dataPlaneManager = dataPlaneManager;
-        this.secretResolver = secretResolver;
     }
 
     public Result<DataFlow> onPrepare(DataFlow dataFlow) {
-        var message = SdkDataFlowMapper.toProvisionMessage(dataFlow, secretResolver);
+        var message = SdkDataFlowMapper.toProvisionMessage(dataFlow);
         if (message.failed()) {
             return failure("Cannot prepare DataFlow %s: %s".formatted(dataFlow.getId(), message.getFailureDetail()));
         }

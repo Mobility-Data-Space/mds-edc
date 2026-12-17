@@ -12,7 +12,6 @@ import java.net.URI;
 import java.util.List;
 import java.util.Map;
 
-import static eu.dataspace.connector.dataplane.signaling.DataFlowMappings.EDC_DATA_ADDRESS_SECRET;
 import static eu.dataspace.connector.dataplane.signaling.DataFlowMappings.SIGNALING_DATA_ADDRESS_ENDPOINT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.eclipse.edc.spi.constants.CoreConstants.EDC_NAMESPACE;
@@ -20,12 +19,12 @@ import static org.eclipse.edc.spi.constants.CoreConstants.EDC_NAMESPACE;
 class SdkDataFlowMapperTest {
 
     @Test
-    void toProvisionMessage_shouldMapDestinationFromMetadata_withResolvedSecret() {
+    void toProvisionMessage_shouldMapDestinationFromMetadata_asItIs() {
         var dataFlow = sdkDataFlow("AmazonS3-PUSH")
-                .metadata(Map.of(EDC_NAMESPACE + "type", "AmazonS3", "keyName", "s3-credentials"))
+                .metadata(Map.of(EDC_NAMESPACE + "type", "AmazonS3", EDC_NAMESPACE + "secret", "inline-credentials", EDC_NAMESPACE + "keyName", "vault-alias"))
                 .build();
 
-        var result = SdkDataFlowMapper.toProvisionMessage(dataFlow, key -> key.equals("s3-credentials") ? "secret" : null);
+        var result = SdkDataFlowMapper.toProvisionMessage(dataFlow);
 
         assertThat(result.succeeded()).isTrue();
         var message = result.getContent();
@@ -33,7 +32,10 @@ class SdkDataFlowMapperTest {
         assertThat(message.getTransferType()).isEqualTo(new TransferType("AmazonS3", FlowType.PUSH));
         assertThat(message.getCallbackAddress()).isEqualTo(URI.create("http://control-plane/signaling"));
         assertThat(message.getDestination().getType()).isEqualTo("AmazonS3");
-        assertThat(message.getDestination().getStringProperty(EDC_DATA_ADDRESS_SECRET)).isEqualTo("secret");
+        assertThat(message.getDestination().getProperties())
+                .containsEntry(EDC_NAMESPACE + "secret", "inline-credentials")
+                .containsEntry(EDC_NAMESPACE + "keyName", "vault-alias")
+                .hasSize(3);
         assertThat(message.getProperties())
                 .containsEntry(SdkDataFlowMapper.CONTROLPLANE_ID, "control-plane")
                 .containsEntry(SdkDataFlowMapper.PROFILE, "AmazonS3-PUSH")
@@ -44,7 +46,7 @@ class SdkDataFlowMapperTest {
     void toProvisionMessage_shouldFail_whenProfileIsInvalid() {
         var dataFlow = sdkDataFlow("invalid").build();
 
-        var result = SdkDataFlowMapper.toProvisionMessage(dataFlow, key -> null);
+        var result = SdkDataFlowMapper.toProvisionMessage(dataFlow);
 
         assertThat(result.failed()).isTrue();
     }

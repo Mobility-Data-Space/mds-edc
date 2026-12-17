@@ -18,8 +18,6 @@ package org.eclipse.edc.connector.dataplane.aws.s3;
 import org.eclipse.edc.aws.s3.spi.S3BucketSchema;
 import org.eclipse.edc.json.JacksonTypeManager;
 import org.eclipse.edc.junit.annotations.EndToEndTest;
-import org.eclipse.edc.participantcontext.spi.types.ParticipantContext;
-import org.eclipse.edc.spi.result.ServiceResult;
 import org.eclipse.edc.controlplane.DataAddress;
 import org.eclipse.edc.spi.types.domain.transfer.DataFlowStartMessage;
 import org.junit.jupiter.api.AfterEach;
@@ -88,8 +86,7 @@ public class S3DataPlaneIntegrationTest {
         var chunkSizeInBytes = 1024 * 1024 * 20;
         sourceFactory = new S3DataSourceFactory(sourceClient.getClientProvider(), mock(), typeManager.getMapper());
         sinkFactory = new S3DataSinkFactory(destinationClient.getClientProvider(), Executors.newSingleThreadExecutor(),
-                mock(), mock(), typeManager.getMapper(), chunkSizeInBytes,
-                () -> ServiceResult.success(ParticipantContext.Builder.newInstance().participantContextId("id").identity("any").build()));
+                mock(), typeManager.getMapper(), chunkSizeInBytes);
 
         sourceClient.createBucket(sourceBucketName);
         destinationClient.createBucket(destinationBucketName);

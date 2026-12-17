@@ -207,9 +207,17 @@ The provider's data plane:
 
 ## Authentication Methods
 
-### Vault-Based Credentials (Recommended)
+### Destination Credentials
 
-Credentials can be stored in EDC's vault system and referenced by key:
+The `dataDestination` is sent to the provider as it is: it must already contain the credentials, either as
+`accessKeyId`/`secretAccessKey` or as a serialized token (see [Credential Types](#credential-types)) in the `secret`
+property. A destination without credentials is rejected: the provider never writes with its own AWS credentials. The consumer connector doesn't resolve a `keyName` from its vault. The provider stores the destination,
+credentials included: use [temporary credentials](#temporary-credentials-via-aws-sts) restricted to the destination
+bucket.
+
+### Vault-Based Credentials (Source)
+
+On the provider, the asset's credentials can be stored in EDC's vault system and referenced by key:
 
 ```json
 {
@@ -267,9 +275,9 @@ The serialized JSON string contains:
 
 Note: `expiration` is a Unix timestamp indicating when the temporary credentials expire.
 
-### Direct Credentials (Development Only)
+### Direct Credentials
 
-For development environments, credentials can be specified directly in the data address:
+Credentials can be specified directly in the data address, as done for the destination:
 
 ```json
 {

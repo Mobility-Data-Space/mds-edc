@@ -14,12 +14,10 @@ import org.eclipse.edc.spi.types.domain.transfer.DataFlowStartMessage;
 
 import java.util.Map;
 import java.util.Optional;
-import java.util.function.Function;
 import java.util.stream.Stream;
 
 import static eu.dataspace.connector.dataplane.signaling.DataFlowMappings.SIGNALING_DATASPACE_CONTEXT;
 import static eu.dataspace.connector.dataplane.signaling.DataFlowMappings.transferType;
-import static eu.dataspace.connector.dataplane.signaling.DataFlowMappings.withResolvedSecret;
 import static java.util.Map.entry;
 import static java.util.Optional.ofNullable;
 import static java.util.stream.Collectors.toMap;
@@ -75,7 +73,7 @@ public final class SignalingMapper {
     /**
      * Builds a legacy {@link DataFlowProvisionMessage} from the protocol {@code DataFlowPrepareMessage}.
      */
-    public static Result<DataFlowProvisionMessage> toFrameworkProvisionMessage(DataFlowPrepareMessage message, Function<String, String> secretResolver) {
+    public static Result<DataFlowProvisionMessage> toFrameworkProvisionMessage(DataFlowPrepareMessage message) {
         return transferType(message.getProfile())
                 .map(transferType -> {
                     var builder = DataFlowProvisionMessage.Builder.newInstance()
@@ -90,11 +88,11 @@ public final class SignalingMapper {
                     // the destination is no longer a dedicated field on the transfer request: it is carried in the
                     // dataplaneMetadata (message.metadata) and crafted here, during the prepare phase, into the framework
                     // destination data address (the same way the asset dataplaneMetadata is mapped into the source address
-                    // in toFrameworkStartMessage). The destination's keyName secret is resolved from the local vault and
-                    // embedded inline so the fully-resolved address travels to the provider in the TransferRequestMessage.
+                    // in toFrameworkStartMessage). It is sent to the provider as it is: it must already carry the credentials
+                    // the provider needs, no secret is resolved from the local vault.
                     ofNullable(message.getMetadata())
                             .filter(metadata -> !metadata.isEmpty())
-                            .map(metadata -> withResolvedSecret(DataFlowMappings.toDataAddress(metadata, message.getProfile()), secretResolver))
+                            .map(metadata -> DataFlowMappings.toDataAddress(metadata, message.getProfile()))
                             .ifPresent(builder::destination);
 
                     return builder.build();

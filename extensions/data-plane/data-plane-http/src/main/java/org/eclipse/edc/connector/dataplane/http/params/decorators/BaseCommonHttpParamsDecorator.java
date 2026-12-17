@@ -32,9 +32,21 @@ public class BaseCommonHttpParamsDecorator implements HttpParamsDecorator {
     private final Vault vault;
     private final TypeManager typeManager;
 
+    /**
+     * Decorator for sources: the {@code secretName} is resolved from the vault.
+     */
     public BaseCommonHttpParamsDecorator(Vault vault, TypeManager typeManager) {
         this.vault = vault;
         this.typeManager = typeManager;
+    }
+
+    /**
+     * Decorator for sinks: the destination is provided by the counterparty, so its auth code must be inline and the
+     * {@code secretName} is never resolved from the local vault, as that would let the counterparty pick any local
+     * secret.
+     */
+    public BaseCommonHttpParamsDecorator(TypeManager typeManager) {
+        this(null, typeManager);
     }
 
     @Override
@@ -72,6 +84,10 @@ public class BaseCommonHttpParamsDecorator implements HttpParamsDecorator {
         var secretName = address.getSecretName();
         if (secretName == null) {
             throw new EdcException(format("DataFlowRequest %s: 'secretName' property is missing in HttpDataAddress", requestId));
+        }
+
+        if (vault == null) {
+            throw new EdcException(format("DataFlowRequest %s: 'secretName' is not supported on a destination, put the auth code in 'authCode'", requestId));
         }
 
         var value = vault.resolveSecret(secretName);

@@ -251,11 +251,9 @@ public class AzureBlobStorageTransferTest {
             var destinationContainerClient = azurite.getClient(CONSUMER_AZURITE_ACCOUNT)
                     .createBlobContainer(destinationContainer);
 
-            consumer.storeSecret("azuriteCredentialsConsumer", generateSasToken(destinationContainerClient).toString());
-
             var destination = createObjectBuilder()
                     .add(EDC_NAMESPACE + "type", "AzureStorage")
-                    .add(EDC_NAMESPACE + "keyName", "azuriteCredentialsConsumer")
+                    .add(EDC_NAMESPACE + "secret", generateSasToken(destinationContainerClient).toString())
                     .add(EDC_NAMESPACE + "account", CONSUMER_AZURITE_ACCOUNT.name())
                     .add(EDC_NAMESPACE + "container", destinationContainer)
                     .add(EDC_NAMESPACE + "blobName", destinationObject)

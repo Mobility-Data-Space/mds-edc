@@ -141,7 +141,7 @@ public class DataPlaneSignalingSdkExtension implements ServiceExtension {
                 .orElseGet(() -> "http://%s:%d%s".formatted(hostname.get(), portMapping.port(), portMapping.path()))
                 + DATAFLOWS_PATH;
 
-        var handlers = new SdkDataFlowHandlers(() -> context.getService(DataPlaneManager.class), vault::resolveSecret);
+        var handlers = new SdkDataFlowHandlers(() -> context.getService(DataPlaneManager.class));
 
         var objectMapper = JsonMapper.builder()
                 .configure(FAIL_ON_UNKNOWN_PROPERTIES, false)

@@ -34,6 +34,7 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class HttpRequestParamsProviderImplTest {
@@ -146,6 +147,42 @@ class HttpRequestParamsProviderImplTest {
 
         assertThatExceptionOfType(EdcException.class).isThrownBy(() -> provider.provideSinkParams(request));
         assertThatExceptionOfType(EdcException.class).isThrownBy(() -> provider.provideSourceParams(request));
+    }
+
+    @Test
+    void sinkShouldNotResolveSecretNameFromVault() {
+        var dataAddress = HttpDataAddress.Builder.newInstance()
+                .authKey("test-auth-key")
+                .secretName("any-local-secret")
+                .baseUrl("http://test.base.url")
+                .build();
+        var request = DataFlowStartMessage.Builder.newInstance()
+                .destinationDataAddress(dataAddress)
+                .sourceDataAddress(DataAddress.Builder.newInstance().type("test-type").build())
+                .processId(UUID.randomUUID().toString())
+                .build();
+
+        assertThatExceptionOfType(EdcException.class).isThrownBy(() -> provider.provideSinkParams(request))
+                .withMessageContaining("'secretName' is not supported on a destination");
+        verifyNoInteractions(vault);
+    }
+
+    @Test
+    void sinkShouldUseAuthCodeFromAddress() {
+        var dataAddress = HttpDataAddress.Builder.newInstance()
+                .authKey("test-auth-key")
+                .authCode("test-auth-code")
+                .baseUrl("http://test.base.url")
+                .build();
+        var request = DataFlowStartMessage.Builder.newInstance()
+                .destinationDataAddress(dataAddress)
+                .sourceDataAddress(DataAddress.Builder.newInstance().type("test-type").build())
+                .processId(UUID.randomUUID().toString())
+                .build();
+
+        var params = provider.provideSinkParams(request);
+
+        assertThat(params.getHeaders()).containsEntry("test-auth-key", "test-auth-code");
     }
 
     @Test

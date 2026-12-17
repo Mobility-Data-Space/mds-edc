@@ -11,12 +11,10 @@ import org.eclipse.edc.spi.types.domain.transfer.TransferType;
 
 import java.util.HashMap;
 import java.util.Map;
-import java.util.function.Function;
 
 import static eu.dataspace.connector.dataplane.signaling.DataFlowMappings.SIGNALING_DATASPACE_CONTEXT;
 import static eu.dataspace.connector.dataplane.signaling.DataFlowMappings.SIGNALING_DATA_ADDRESS_ENDPOINT;
 import static eu.dataspace.connector.dataplane.signaling.DataFlowMappings.transferType;
-import static eu.dataspace.connector.dataplane.signaling.DataFlowMappings.withResolvedSecret;
 import static java.util.Optional.ofNullable;
 import static org.eclipse.edc.spi.constants.CoreConstants.EDC_NAMESPACE;
 
@@ -38,10 +36,10 @@ public final class SdkDataFlowMapper {
 
     /**
      * Builds the framework provision message for a consumer data flow. The destination is carried in the
-     * {@code dataplaneMetadata} (the SDK data flow metadata), its {@code keyName} secret is resolved and embedded
-     * inline, so the fully resolved address travels to the provider.
+     * {@code dataplaneMetadata} (the SDK data flow metadata) and travels to the provider as it is: it must already
+     * carry the credentials the provider needs, no secret is resolved from the vault.
      */
-    public static Result<DataFlowProvisionMessage> toProvisionMessage(DataFlow dataFlow, Function<String, String> secretResolver) {
+    public static Result<DataFlowProvisionMessage> toProvisionMessage(DataFlow dataFlow) {
         return transferType(dataFlow.getProfile())
                 .map(transferType -> {
                     var builder = DataFlowProvisionMessage.Builder.newInstance()
@@ -56,7 +54,7 @@ public final class SdkDataFlowMapper {
 
                     ofNullable(dataFlow.getMetadata())
                             .filter(metadata -> !metadata.isEmpty())
-                            .map(metadata -> withResolvedSecret(DataFlowMappings.toDataAddress(metadata, dataFlow.getProfile()), secretResolver))
+                            .map(metadata -> DataFlowMappings.toDataAddress(metadata, dataFlow.getProfile()))
                             .ifPresent(builder::destination);
 
                     return builder.build();
