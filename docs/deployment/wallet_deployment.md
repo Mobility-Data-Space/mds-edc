@@ -134,7 +134,7 @@ The response body includes the participant's **client id** and **client secret**
 }
 ```
 
-The wallet will not return the client secret again. Store it in the **connector's** Vault under the alias the connector expects (`edc.iam.sts.oauth.client.secret.alias`; by convention your DID without the `did:web:` prefix, followed by `-sts-client-secret`, e.g. `wallet.example.com-sts-client-secret`). The alias must not contain `:` or `%`; see [the migration guide](migration_daps_to_dcp.md#1-store-the-sts-client-secret-in-the-connectors-vault).
+The wallet will not return the client secret again. Store it in the **connector's** Vault under the alias the connector expects (`edc.iam.sts.oauth.client.secret.alias`; by convention your DID without the `did:web:` prefix, followed by `-sts-client-secret`, e.g. `wallet.example.com-sts-client-secret`). Use the alias as is, without URL-encoding it; see [the migration guide](migration_daps_to_dcp.md#1-store-the-sts-client-secret-in-the-connectors-vault).
 
 ### Verify the DID document
 
@@ -181,7 +181,7 @@ The connector participant that owns this DID needs four config values that point
 ```env
 # In the connector's env (matches connector-vault-postgresql-dcp).
 EDC_IAM_STS_OAUTH_CLIENT_ID=${PARTICIPANT_DID}
-# The alias must not contain ':' or '%': use the DID without the did:web: prefix (see above).
+# By convention, the DID without the did:web: prefix (see above).
 EDC_IAM_STS_OAUTH_CLIENT_SECRET_ALIAS=wallet.example.com-sts-client-secret
 EDC_IAM_STS_OAUTH_TOKEN_URL=${WALLET_HOST}/api/sts/token
 EDC_IAM_TRUSTEDISSUER_ISSUER_ID=${ISSUER_DID}
