@@ -47,6 +47,7 @@ Content-Type: application/json
 
 > **Deprecated**: the `manualApproval` private property will be removed. Use a contract policy with the
 > [ManualApproval](policy_definition.md#manualapproval) constraint instead, that also makes the requirement visible in the catalog.
+> The value must be the string `"true"`: the JSON boolean `true` is ignored and the negotiation is not held.
 
 ```http
 POST /v4/contractdefinitions
