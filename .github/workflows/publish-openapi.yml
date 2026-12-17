@@ -27,7 +27,7 @@ jobs:
           TOKEN: ${{ github.token }}
 
       - run: |
-          if [[ "${{ github.ref.type }}" == "tag" ]]; then
+          if [[ "${{ github.ref_type }}" == "tag" ]]; then
             version=${{ github.ref_name }}
           else
             version=latest  
