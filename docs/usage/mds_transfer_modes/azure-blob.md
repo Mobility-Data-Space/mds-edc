@@ -40,9 +40,8 @@ Note: When both `blobPrefix` and `blobName` are specified, `blobPrefix` takes pr
 
 ### Provider Vault Configuration
 
-- Provider connector requires access keys for **both** provider and consumer storage accounts
 - Source account: Provider uses its own vault-stored access key (referenced by `keyName`)
-- Destination account: Provider receives SAS token from consumer connector
+- Destination account: Provider uses the SAS token contained in the data destination, no vault entry is needed
 - If vault entry is unavailable, falls back to environment or system variables
 - Access key must match the storage account name for proper resolution
 
@@ -61,7 +60,7 @@ Note: When both `blobPrefix` and `blobName` are specified, `blobPrefix` takes pr
   "dataAddress": {
     "@type": "DataAddress",
     "type": "AzureStorage",
-    "account": "providerStorageAccount",
+    "account": "providerstorageaccount",
     "container": "datasets",
     "blobName": "data.csv",
     "keyName": "vault-stored-access-key"
@@ -76,7 +75,7 @@ Note: When both `blobPrefix` and `blobName` are specified, `blobPrefix` takes pr
   "dataAddress": {
     "@type": "DataAddress",
     "type": "AzureStorage",
-    "account": "providerStorageAccount",
+    "account": "providerstorageaccount",
     "container": "datasets",
     "blobPrefix": "monthly-reports/",
     "keyName": "vault-stored-access-key"
@@ -86,7 +85,7 @@ Note: When both `blobPrefix` and `blobName` are specified, `blobPrefix` takes pr
 
 ## Consumer: Data Destination Configuration
 
-The consumer specifies `AzureStorage` as the transfer type in the `dataDestination` and provides:
+The consumer specifies `AzureStorage-PUSH` as the `transferType` and provides in the `dataplaneMetadata`:
 
 - **Storage account information** - Account name and container
 - **Optional blob name** - Destination blob path (for single blob transfers)
@@ -177,23 +176,22 @@ Store the token in the following format:
 
 ```json
 {
-  "@context": {
-    "edc": "https://w3id.org/edc/v0.0.1/ns/"
-  },
+  "@context": "https://w3id.org/mobility-dataspace/connector/management/v1",
   "@type": "TransferRequest",
-  "assetId": "azure-blob-single",
+  "protocol": "dataspace-protocol-http:2025-1",
+  "counterPartyAddress": "https://provider.example.com/api/dsp/2025-1",
   "contractId": "contract-agreement-id",
-  "dataDestination": {
-    "@type": "DataAddress",
-    "type": "AzureStorage",
-    "account": "consumerStorageAccount",
-    "container": "received-data",
-    "blobName": "data.csv",
-    "keyName": "vault-stored-access-key"
-  },
-  "protocol": "dataspace-protocol-http",
-  "connectorId": "provider-connector-id",
-  "connectorAddress": "https://provider.example.com/protocol"
+  "transferType": "AzureStorage-PUSH",
+  "dataplaneMetadata": {
+    "@type": "DataplaneMetadata",
+    "properties": {
+      "https://w3id.org/edc/v0.0.1/ns/type": "AzureStorage",
+      "https://w3id.org/edc/v0.0.1/ns/account": "consumerstorageaccount",
+      "https://w3id.org/edc/v0.0.1/ns/container": "received-data",
+      "https://w3id.org/edc/v0.0.1/ns/blobName": "data.csv",
+      "https://w3id.org/edc/v0.0.1/ns/secret": "{\"edctype\":\"dataspaceconnector:azuretoken\",\"sas\":\"sv=...&sig=...\",\"expiration\":1234567890}"
+    }
+  }
 }
 ```
 
@@ -201,23 +199,22 @@ Store the token in the following format:
 
 ```json
 {
-  "@context": {
-    "edc": "https://w3id.org/edc/v0.0.1/ns/"
-  },
+  "@context": "https://w3id.org/mobility-dataspace/connector/management/v1",
   "@type": "TransferRequest",
-  "assetId": "azure-blob-multiple",
+  "protocol": "dataspace-protocol-http:2025-1",
+  "counterPartyAddress": "https://provider.example.com/api/dsp/2025-1",
   "contractId": "contract-agreement-id",
-  "dataDestination": {
-    "@type": "DataAddress",
-    "type": "AzureStorage",
-    "account": "consumerStorageAccount",
-    "container": "received-data",
-    "folderName": "monthly-reports",
-    "keyName": "vault-stored-access-key"
-  },
-  "protocol": "dataspace-protocol-http",
-  "connectorId": "provider-connector-id",
-  "connectorAddress": "https://provider.example.com/protocol"
+  "transferType": "AzureStorage-PUSH",
+  "dataplaneMetadata": {
+    "@type": "DataplaneMetadata",
+    "properties": {
+      "https://w3id.org/edc/v0.0.1/ns/type": "AzureStorage",
+      "https://w3id.org/edc/v0.0.1/ns/account": "consumerstorageaccount",
+      "https://w3id.org/edc/v0.0.1/ns/container": "received-data",
+      "https://w3id.org/edc/v0.0.1/ns/folderName": "monthly-reports",
+      "https://w3id.org/edc/v0.0.1/ns/secret": "{\"edctype\":\"dataspaceconnector:azuretoken\",\"sas\":\"sv=...&sig=...\",\"expiration\":1234567890}"
+    }
+  }
 }
 ```
 
@@ -237,7 +234,7 @@ Store the token in the following format:
 
 ### Provider Authentication
 
-The provider connector requires vault-stored access keys for **both** storage accounts:
+The provider connector accesses the two storage accounts with different credentials:
 
 **Source (Provider's Storage Account):**
 
@@ -260,27 +257,18 @@ The provider connector requires vault-stored access keys for **both** storage ac
 
 ### Consumer Authentication
 
-The consumer connector uses vault-stored access keys for **destination only**:
-
-```json
-{
-  "keyName": "consumer-storage-access-key"
-}
-```
+The consumer creates a SAS token for the destination container and sends it in the `secret` property of the data destination.
 
 **Authentication Flow:**
 
-1. Consumer retrieves access key from vault using `keyName` reference
-2. Consumer connector generates a temporary SAS token from this access key
-3. SAS token (not the raw access key) is transmitted to the provider connector
-4. Provider uses the SAS token to write data to consumer's storage account
+1. Consumer generates a SAS token with write permission on the destination container
+2. Consumer puts the serialized token in the `secret` property when initiating the transfer
+3. Provider uses the SAS token to write data to consumer's storage account
 
 **SAS Token Properties:**
 
-- Default expiration: 1 hour after creation
-- Configurable expiration via `edc.azure.token.expiry.time`
-- Recommended: Increase expiration for long-running transfers
-- Tokens provide time-limited, secure access without exposing permanent credentials
+- The expiration is set by the consumer when generating the token: it must cover the whole transfer duration
+- Tokens provide time-limited access without exposing permanent credentials
 - Consumer never shares raw access keys with the provider
 
 ## Further Documentation

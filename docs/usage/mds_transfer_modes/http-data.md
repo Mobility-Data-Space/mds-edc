@@ -51,7 +51,7 @@ The provider configures the asset's `dataAddress` with:
 
 ## Consumer: Pull Mode (HTTP-PULL)
 
-The consumer specifies `HttpData-PULL` as the transfer type in the `dataDestination`.
+The consumer specifies `HttpData-PULL` as the `transferType`.
 
 The consumer receives an **Endpoint Data Reference (EDR)** containing:
 
@@ -122,16 +122,12 @@ An EDR contains all the information needed for the consumer to access the provid
 
 ```json
 {
-  "@context": {
-    "@vocab": "https://w3id.org/edc/v0.0.1/ns/"
-  },
+  "@context": "https://w3id.org/mobility-dataspace/connector/management/v1",
   "@type": "TransferRequest",
-  "assetId": "http-api-asset",
+  "protocol": "dataspace-protocol-http:2025-1",
+  "counterPartyAddress": "https://provider.example.com/api/dsp/2025-1",
   "contractId": "contract-agreement-id",
-  "dataDestination": {
-    "@type": "DataAddress",
-    "type": "HttpData-PULL"
-  },
+  "transferType": "HttpData-PULL",
   "callbackAddresses": [
     {
       "@type": "CallbackAddress",
@@ -139,16 +135,13 @@ An EDR contains all the information needed for the consumer to access the provid
       "uri": "http://consumer-backend.example.com/edr",
       "events": ["transfer.process.started"]
     }
-  ],
-  "protocol": "dataspace-protocol-http",
-  "connectorId": "provider-connector-id",
-  "connectorAddress": "https://provider.example.com/protocol"
+  ]
 }
 ```
 
 ## Consumer: Push Mode (HTTP-PUSH)
 
-The consumer specifies `HttpData-PUSH` as the transfer type in the `dataDestination` and provides:
+The consumer specifies `HttpData-PUSH` as the `transferType` and provides in the `dataplaneMetadata`:
 
 - **Data sink URL** - HTTP endpoint where the provider should push the data
 - **Authentication credentials** - API keys, bearer tokens, or other auth methods
@@ -188,20 +181,19 @@ The provider's data plane pushes the data to the consumer's designated data sink
 
 ```json
 {
-  "@context": {
-    "@vocab": "https://w3id.org/edc/v0.0.1/ns/"
-  },
+  "@context": "https://w3id.org/mobility-dataspace/connector/management/v1",
   "@type": "TransferRequest",
-  "assetId": "http-api-asset",
+  "protocol": "dataspace-protocol-http:2025-1",
+  "counterPartyAddress": "https://provider.example.com/api/dsp/2025-1",
   "contractId": "contract-agreement-id",
-  "dataDestination": {
-    "@type": "DataAddress",
-    "type": "HttpData-PUSH",
-    "baseUrl": "https://consumer-backend.example.com/data-sink"
-  },
-  "protocol": "dataspace-protocol-http",
-  "connectorId": "provider-connector-id",
-  "connectorAddress": "https://provider.example.com/protocol"
+  "transferType": "HttpData-PUSH",
+  "dataplaneMetadata": {
+    "@type": "DataplaneMetadata",
+    "properties": {
+      "https://w3id.org/edc/v0.0.1/ns/type": "HttpData",
+      "https://w3id.org/edc/v0.0.1/ns/baseUrl": "https://consumer-backend.example.com/data-sink"
+    }
+  }
 }
 ```
 

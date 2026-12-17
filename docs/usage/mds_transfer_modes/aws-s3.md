@@ -105,7 +105,7 @@ The provider configures the asset's `dataAddress` with:
 
 ## Consumer: Data Destination Configuration
 
-The consumer specifies `AmazonS3` as the transfer type in the `dataDestination` and provides:
+The consumer specifies `AmazonS3-PUSH` as the `transferType` and provides in the `dataplaneMetadata`:
 
 - **S3 bucket information** - Region, bucket name, and optional object name or folder
 - **AWS credentials** - Access key ID and secret access key, or temporary credentials with session token
@@ -161,24 +161,23 @@ The provider's data plane:
 
 ```json
 {
-  "@context": {
-    "edc": "https://w3id.org/edc/v0.0.1/ns/"
-  },
+  "@context": "https://w3id.org/mobility-dataspace/connector/management/v1",
   "@type": "TransferRequest",
-  "assetId": "s3-asset-single",
+  "protocol": "dataspace-protocol-http:2025-1",
+  "counterPartyAddress": "https://provider.example.com/api/dsp/2025-1",
   "contractId": "contract-agreement-id",
-  "dataDestination": {
-    "@type": "DataAddress",
-    "type": "AmazonS3",
-    "region": "us-west-2",
-    "bucketName": "consumer-data-bucket",
-    "objectName": "received-data/data.csv",
-    "accessKeyId": "AKIA...",
-    "secretAccessKey": "secret..."
-  },
-  "protocol": "dataspace-protocol-http",
-  "connectorId": "provider-connector-id",
-  "connectorAddress": "https://provider.example.com/protocol"
+  "transferType": "AmazonS3-PUSH",
+  "dataplaneMetadata": {
+    "@type": "DataplaneMetadata",
+    "properties": {
+      "https://w3id.org/edc/v0.0.1/ns/type": "AmazonS3",
+      "https://w3id.org/edc/v0.0.1/ns/region": "us-west-2",
+      "https://w3id.org/edc/v0.0.1/ns/bucketName": "consumer-data-bucket",
+      "https://w3id.org/edc/v0.0.1/ns/objectName": "received-data/data.csv",
+      "https://w3id.org/edc/v0.0.1/ns/accessKeyId": "AKIA...",
+      "https://w3id.org/edc/v0.0.1/ns/secretAccessKey": "secret..."
+    }
+  }
 }
 ```
 
@@ -186,24 +185,23 @@ The provider's data plane:
 
 ```json
 {
-  "@context": {
-    "edc": "https://w3id.org/edc/v0.0.1/ns/"
-  },
+  "@context": "https://w3id.org/mobility-dataspace/connector/management/v1",
   "@type": "TransferRequest",
-  "assetId": "s3-asset-multiple",
+  "protocol": "dataspace-protocol-http:2025-1",
+  "counterPartyAddress": "https://provider.example.com/api/dsp/2025-1",
   "contractId": "contract-agreement-id",
-  "dataDestination": {
-    "@type": "DataAddress",
-    "type": "AmazonS3",
-    "region": "us-west-2",
-    "bucketName": "consumer-data-bucket",
-    "folderName": "received-datasets",
-    "accessKeyId": "AKIA...",
-    "secretAccessKey": "secret..."
-  },
-  "protocol": "dataspace-protocol-http",
-  "connectorId": "provider-connector-id",
-  "connectorAddress": "https://provider.example.com/protocol"
+  "transferType": "AmazonS3-PUSH",
+  "dataplaneMetadata": {
+    "@type": "DataplaneMetadata",
+    "properties": {
+      "https://w3id.org/edc/v0.0.1/ns/type": "AmazonS3",
+      "https://w3id.org/edc/v0.0.1/ns/region": "us-west-2",
+      "https://w3id.org/edc/v0.0.1/ns/bucketName": "consumer-data-bucket",
+      "https://w3id.org/edc/v0.0.1/ns/folderName": "received-datasets",
+      "https://w3id.org/edc/v0.0.1/ns/accessKeyId": "AKIA...",
+      "https://w3id.org/edc/v0.0.1/ns/secretAccessKey": "secret..."
+    }
+  }
 }
 ```
 
