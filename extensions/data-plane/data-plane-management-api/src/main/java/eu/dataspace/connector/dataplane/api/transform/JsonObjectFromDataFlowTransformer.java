@@ -5,7 +5,6 @@ import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
 import org.eclipse.edc.connector.dataplane.spi.DataFlow;
 import org.eclipse.edc.jsonld.spi.transformer.JsonLdFromModelTransformer;
-import org.eclipse.edc.controlplane.DataAddress;
 import org.eclipse.edc.spi.types.domain.transfer.TransferType;
 import org.eclipse.edc.transform.spi.TransformerContext;
 import org.jetbrains.annotations.NotNull;
@@ -16,8 +15,9 @@ import static org.eclipse.edc.jsonld.spi.JsonLdKeywords.TYPE;
 import static org.eclipse.edc.spi.constants.CoreConstants.EDC_NAMESPACE;
 
 /**
- * Transforms a {@link DataFlow} into its JSON-LD representation. Source and destination addresses are serialized as
- * nested {@link DataAddress} objects, which surface vault key aliases but never resolved secrets.
+ * Transforms a {@link DataFlow} into its JSON-LD representation. The source and destination addresses are not
+ * included: they can carry credentials (a destination carries them inline), which must not be readable through the
+ * API.
  */
 public class JsonObjectFromDataFlowTransformer extends JsonLdFromModelTransformer<DataFlow, JsonObject> {
 
@@ -32,8 +32,6 @@ public class JsonObjectFromDataFlowTransformer extends JsonLdFromModelTransforme
     public static final String DATA_FLOW_TRANSFER_TYPE = EDC_NAMESPACE + "transferType";
     public static final String DATA_FLOW_RUNTIME_ID = EDC_NAMESPACE + "runtimeId";
     public static final String DATA_FLOW_ERROR_DETAIL = EDC_NAMESPACE + "errorDetail";
-    public static final String DATA_FLOW_SOURCE = EDC_NAMESPACE + "source";
-    public static final String DATA_FLOW_DESTINATION = EDC_NAMESPACE + "destination";
 
     private final JsonBuilderFactory jsonFactory;
 
@@ -59,24 +57,12 @@ public class JsonObjectFromDataFlowTransformer extends JsonLdFromModelTransforme
         addIfPresent(builder, DATA_FLOW_ERROR_DETAIL, dataFlow.getErrorDetail());
         addIfPresent(builder, DATA_FLOW_TRANSFER_TYPE, transferTypeAsString(dataFlow.getTransferType()));
 
-        addAddress(builder, DATA_FLOW_SOURCE, dataFlow.getSource(), context);
-        addAddress(builder, DATA_FLOW_DESTINATION, dataFlow.getDestination(), context);
-
         return builder.build();
     }
 
     private void addIfPresent(JsonObjectBuilder builder, String key, String value) {
         if (value != null) {
             builder.add(key, value);
-        }
-    }
-
-    private void addAddress(JsonObjectBuilder builder, String key, DataAddress address, TransformerContext context) {
-        if (address != null) {
-            var transformed = context.transform(address, JsonObject.class);
-            if (transformed != null) {
-                builder.add(key, transformed);
-            }
         }
     }
 
