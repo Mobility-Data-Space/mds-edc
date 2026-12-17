@@ -24,7 +24,7 @@ That means version and identity are independent changes, and you should make the
 
 | | Phase A | Phase B |
 |---|---|---|
-| What | Upgrade to 2.6.0 or later | Switch to the DCP image |
+| What | Upgrade to 2.8.3 or later | Switch to the DCP image |
 | Identity | DAPS | DAPS → DID |
 | Database | schema migrations run | untouched |
 | Rollback | needs a database restore | redeploy the old image |
@@ -33,22 +33,22 @@ Running them together makes a failed cutover impossible to attribute, and forces
 
 ---
 
-## Phase A — upgrade to 2.6.0, still on DAPS
+## Phase A — upgrade to 2.8.3, still on DAPS
 
-Coming from 2.0.0, this crosses EDC 0.15.1 → 0.18.0 and three schema migrations. It is the recommended release that publishes the wallet image, and the release where Management API V4 became the active version. Any later release works too — take the newest from the [releases page](https://github.com/Mobility-Data-Space/mds-edc/releases).
+Coming from 2.0.0, this crosses EDC 0.15.1 → 1.0.0-RC9 and eight schema migrations, and Management API V3 is replaced by V4. Any later release works too — take the newest from the [releases page](https://github.com/Mobility-Data-Space/mds-edc/releases).
 
 1. **Back up the database.** Schema migrations are forward-only; this backup is your only way back. See [Backup and Recovery](backup_and_recovery.md).
 2. **Bump the image tag**, leaving every environment variable untouched:
 
    ```diff
    - image: ghcr.io/mobility-data-space/mds-edc/connector-vault-postgresql:2.0.0
-   + image: ghcr.io/mobility-data-space/mds-edc/connector-vault-postgresql:2.6.0
+   + image: ghcr.io/mobility-data-space/mds-edc/connector-vault-postgresql:2.8.3
    ```
 
    Pin an exact tag. Never `:latest` — rollback needs a known-good version.
 3. **Restart.** Flyway migrations run automatically at boot. Watch the logs until they complete.
-4. **Verify against a real counterparty**: a catalog request and a contract negotiation, still over DAPS.
-5. **(Optional) Migrate your Management API clients to V4.** V3 still works at 2.6.0 but is deprecated and will be removed. See [Management API](../usage/management_api/README.md) and [Upgrade to EDC 1.0](../development/upgrade_to_1.0.md).
+4. **Migrate your Management API clients to V4.** V3 is removed: its endpoints return 404. See [Management API](../usage/management_api/README.md) and [Upgrade to EDC 1.0](../development/upgrade_to_1.0.md).
+5. **Verify against a real counterparty**: a catalog request and a contract negotiation, still over DAPS.
 
 Do not continue until this is stable in production. Note the exact tag — Phase B keeps it.
 
@@ -64,7 +64,7 @@ Do not continue until this is stable in production. Note the exact tag — Phase
 
 ### 0. Checkpoint
 
-- [ ] Phase A complete: 2.6.0 or later, verified in production.
+- [ ] Phase A complete: 2.8.3 or later, verified in production.
 - [ ] Your DID is registered with MDS and known to the issuer.
 - [ ] Your `MembershipCredential` reports `status == "ISSUED"`.
 - [ ] You have the STS client secret — it is shown only once, at participant registration.
@@ -94,8 +94,8 @@ Leave the DAPS entries (`daps-private-key`, `daps-public-key`) in place — the 
 ### 2. Swap the image
 
 ```diff
-- image: ghcr.io/mobility-data-space/mds-edc/connector-vault-postgresql:2.6.0
-+ image: ghcr.io/mobility-data-space/mds-edc/connector-vault-postgresql-dcp:2.6.0
+- image: ghcr.io/mobility-data-space/mds-edc/connector-vault-postgresql:2.8.3
++ image: ghcr.io/mobility-data-space/mds-edc/connector-vault-postgresql-dcp:2.8.3
 ```
 
 **Keep the version tag identical.** Only the image name changes. If you self-host the wallet, run it on the same tag.
@@ -157,7 +157,7 @@ No migration runs — the version is unchanged, so the schema is already at the 
 
 ## Verify
 
-**1. The runtime started with the DCP identity.** The boot log shows your DID as participant id, and no `oauth2` extension lines.
+**1. The runtime started.** The boot log ends with `Runtime <id> ready`.
 
 **2. STS mints a token.** From the connector's network namespace:
 
@@ -165,16 +165,17 @@ No migration runs — the version is unchanged, so the schema is already at the 
 curl -fsS -X POST "https://<wallet-host>/api/sts/token" \
   -d "grant_type=client_credentials" \
   -d "client_id=<did>" \
-  -d "client_secret=<client-secret>" | jq '.access_token != null'
+  -d "client_secret=<client-secret>" \
+  -d "audience=<counterparty-did>" | jq '.access_token != null'
 ```
 
-`true` confirms the Vault secret matches what the wallet expects.
+`true` confirms the Vault secret matches what the wallet expects. The `audience` is mandatory: any DID works for this check.
 
 **3. The credential is present.** On the wallet:
 
 ```bash
-curl -fsS "https://<wallet-host>/api/identity/v1beta/participants/<url-encoded-did>/credentials" \
-  -H "x-api-key: <participant-api-key>" | jq '.[].credential.type'
+curl -fsS "https://<wallet-host>/api/identity/v1/participants/<url-encoded-did>/credentials" \
+  -H "x-api-key: <participant-api-key>" | jq '.[].verifiableCredential.credential.type'
 ```
 
 Expect `MembershipCredential`.
@@ -191,7 +192,7 @@ curl -fsS -X POST "https://<edc-hostname>/api/management/v4/catalog/request" \
     "counterPartyAddress": "https://<counterparty-host>/api/dsp/2025-1",
     "counterPartyId": "did:web:<counterparty-wallet-host>",
     "protocol": "dataspace-protocol-http:2025-1"
-  }' | jq '."dcat:dataset" | length'
+  }' | jq '.dataset | length'
 ```
 
 A populated catalog means the migration succeeded. Then re-negotiate your contracts.
@@ -203,5 +204,4 @@ A populated catalog means the migration succeeded. Then re-negotiate your contra
 - [MDS connector default configuration](mds_connector_default_configuration.md)
 - [Production Docker image](production_docker_image.md) — ports, reverse proxy, TLS
 - [Production Vault setup](production_vault_setup.md)
-- [mds-identity-issuer](https://github.com/Mobility-Data-Space/mds-identity-issuer) — the credential issuer service
 - [EDC IdentityHub documentation](https://eclipse-edc.github.io/documentation/for-adopters/identity-hub/) — upstream reference for the wallet components

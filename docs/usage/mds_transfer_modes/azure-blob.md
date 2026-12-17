@@ -283,8 +283,8 @@ The consumer connector uses vault-stored access keys for **destination only**:
 - Tokens provide time-limited, secure access without exposing permanent credentials
 - Consumer never shares raw access keys with the provider
 
-## Upstream Documentation
+## Further Documentation
 
 For more detailed information about the Azure Storage data plane extension, see:
 
-- [EDC Azure Technology Extensions](https://github.com/eclipse-edc/Technology-Azure/tree/v0.18.0/extensions/data-plane/data-plane-azure-storage) — pinned to v0.18.0, the EDC version MDS ships. The data plane modules were removed from upstream `main`, so branch links no longer resolve.
+- [`data-plane-azure-storage`](../../../extensions/data-plane/azure/data-plane-azure-storage) — the module MDS ships, maintained in this repository since the data plane modules were removed from upstream.
