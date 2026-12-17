@@ -9,7 +9,7 @@ The MDS Identity Wallet is a per-participant runtime that combines four responsi
 
 It corresponds to the [`launchers/wallet`](../../launchers/wallet) module. Source lives under [`extensions/identity-hub/`](../../extensions/identity-hub) (Flyway migrations + super-user seeder). This document describes how to run it standalone and how a connector participant self-provides a wallet against it.
 
-For the accompanying **credential issuer** service (which issues Membership / DataProcessor credentials to wallets), see the [mds-identity-issuer](https://github.com/Mobility-Data-Space/mds-identity-issuer) repository.
+The **credential issuer** service, which issues the Membership credentials to wallets, is operated by MDS.
 
 ## When you need a wallet
 
@@ -64,7 +64,7 @@ EDC_SQL_SCHEMA_AUTOCREATE=false   # required — Flyway owns the schema
 EDC_VAULT_HASHICORP_URL=http://vault:8200
 EDC_VAULT_HASHICORP_TOKEN=<vault-token>
 
-# Super-user (seeded on first boot; used for the /v1beta/participants admin API).
+# Super-user (seeded on first boot; used for the /v1/participants admin API).
 EDC_IDENTITYHUB_SUPERUSER_ID=super-user
 EDC_IDENTITYHUB_SUPERUSER_API_KEY=<base64(super-user)>.<random>
 
@@ -95,7 +95,7 @@ The DID doubles as the `participantContextId`. Wherever the contextId appears in
 PARTICIPANT_CONTEXT_ID="${PARTICIPANT_DID}"
 PARTICIPANT_CONTEXT_ID_PATH="$(printf '%s' "${PARTICIPANT_CONTEXT_ID}" | jq -sRr @uri)"
 
-curl -fsS -X POST "${WALLET_HOST}/api/identity/v1beta/participants" \
+curl -fsS -X POST "${WALLET_HOST}/api/identity/v1/participants" \
   -H "x-api-key: ${SUPER_API_KEY}" \
   -H 'content-type: application/json' \
   -d @- <<JSON
@@ -121,7 +121,7 @@ Notes on the request body:
 
 - `participantContextId` — the wallet-internal identifier and the path segment on `/v1/participants/{id}`. Any unique string works; use the DID so the wallet, issuer, and seed scripts all key participants the same way.
 - `serviceEndpoint.type` must be `CredentialService`; this is the endpoint the issuer will POST issued VCs to, so the URL must be reachable from the issuer.
-- `serviceEndpoint.serviceEndpoint` must include `/v1/participants/<url-encoded contextId>` — the wallet consumes this value verbatim in the DID document, and the issuer follows it as-is when delivering credentials. A bare host produces a DID document that no issuer can honour. Note the `/v1/` here: this is the DCP Credential Service protocol API, which is versioned independently of the `/v1beta` Identity admin API.
+- `serviceEndpoint.serviceEndpoint` must include `/v1/participants/<url-encoded contextId>` — the wallet consumes this value verbatim in the DID document, and the issuer follows it as-is when delivering credentials. A bare host produces a DID document that no issuer can honour. Note that this is the DCP Credential Service protocol API (`/api/credentials`), not the Identity admin API (`/api/identity`): the two are versioned independently.
 - `key.privateKeyAlias` — the Vault alias the wallet will use to store the generated private key. Any string is accepted; align it with your Vault path conventions.
 - `key.keyGeneratorParams.algorithm` — `EC` (P-256) for interoperability with the current issuer profile. `EdDSA` / `Ed25519` also works but is not yet used across the MDS stack.
 
@@ -151,28 +151,31 @@ The wallet's ingress must expose `/.well-known/did.json` on the wallet host. Any
 Once the connector's participant is registered on the wallet and on the issuer, ask the wallet to fetch a Membership credential from the issuer:
 
 ```bash
-HOLDER_PID="$(uuidgen)"
-
-curl -fsS -X POST \
-  "${WALLET_HOST}/api/identity/v1beta/participants/${PARTICIPANT_CONTEXT_ID_PATH}/credentials/request" \
+LOCATION="$(curl -fsS -o /dev/null -w '%header{location}' -X POST \
+  "${WALLET_HOST}/api/identity/v1/participants/${PARTICIPANT_CONTEXT_ID_PATH}/credentials/request" \
   -H "x-api-key: ${PARTICIPANT_API_KEY}" \
   -H 'content-type: application/json' \
   -d @- <<JSON
 {
-  "holderPid": "${HOLDER_PID}",
   "issuerDid": "${ISSUER_DID}",
   "credentials": [
     {
-      "id": "membershipCredential-id",
+      "id": "mds-membership-credential",
       "type": "MembershipCredential",
       "format": "VC2_0_JOSE"
     }
   ]
 }
 JSON
+)"
+HOLDER_PID="${LOCATION##*/}"
 ```
 
-`PARTICIPANT_API_KEY` is the api-key returned in the participant-registration response (or the super-user key, which also works). Poll `GET /api/identity/v1beta/participants/${PARTICIPANT_CONTEXT_ID_PATH}/credentials/request/${HOLDER_PID}` until `status == "ISSUED"`.
+The credential `id` is the id of the credential definition on the issuer: `mds-membership-credential` on the MDS issuer.
+
+The wallet assigns the request id (`holderPid`) itself and rejects requests that set it. It returns the id as the last segment of the `Location` response header. Use only that segment: the header's URL does not include the `/api/identity` base path.
+
+`PARTICIPANT_API_KEY` is the api-key returned in the participant-registration response (or the super-user key, which also works). Poll `GET ${WALLET_HOST}/api/identity/v1/participants/${PARTICIPANT_CONTEXT_ID_PATH}/credentials/request/${HOLDER_PID}` until `status == "ISSUED"`.
 
 ## Wiring the connector to the wallet
 
@@ -198,7 +201,8 @@ The connector reads `EDC_IAM_STS_OAUTH_CLIENT_SECRET_ALIAS` from **its own** Vau
 
 - **`EDC_SQL_SCHEMA_AUTOCREATE`** must be `false` in production. The Flyway bundle owns the schema; with `true`, EDC's SQL stores silently create missing tables at runtime, which masks missing migration files (this is exactly the failure mode fixed in [PR #474](https://github.com/Mobility-Data-Space/mds-edc/pull/474)).
 - **`EDC_ENCRYPTION_STRICT=false`** is recommended unless you also configure `edc.encryption.aes.key.alias`. When strict encryption is enabled without an AES key, creating a participant context with non-empty `properties` throws `EncryptionAlgorithmRegistry.encrypt("aes", ...)` at runtime.
-- **API version.** The wallet ships EDC IdentityHub `0.18.0`, so all Identity **admin** routes are under `/v1beta`; runtimes bumped from an older version will find `/v1alpha` returning 404. The DCP protocol APIs (Credential Service under `/api/credentials`, the endpoint the issuer delivers to) are versioned independently and stay at `/v1` — see `StorageApiController` in upstream IdentityHub (`@Path("/v1/participants/{participantContextId}/credentials")`).
+- **API version.** All Identity **admin** routes are under `/api/identity/v1`. The DCP protocol APIs (Credential Service under `/api/credentials`, the endpoint the issuer delivers to) are versioned independently and are also at `/v1` — see `StorageApiController` in upstream IdentityHub (`@Path("/v1/participants/{participantContextId}/credentials")`).
+- **DIDs in admin paths.** On the `/participants/{participantContextId}/dids/{did}/...` routes, the `{did}` segment must be Base64url-encoded, whereas `{participantContextId}` is URL-encoded.
 - **The DID document is only refreshed on participant-context activation.** If you patch the DID or the service endpoint after activation, republish by cycling the participant context (deactivate, update, reactivate) — the DID doc is otherwise cached from the last activation.
 
 ## Related documentation
@@ -206,4 +210,3 @@ The connector reads `EDC_IAM_STS_OAUTH_CLIENT_SECRET_ALIAS` from **its own** Vau
 - [MDS connector default configuration](mds_connector_default_configuration.md)
 - [Production Docker image](production_docker_image.md)
 - [Production Vault setup](production_vault_setup.md)
-- [mds-identity-issuer — post-deploy setup](https://github.com/Mobility-Data-Space/mds-identity-issuer/blob/main/docs/post-deploy-setup.md)

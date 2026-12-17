@@ -288,8 +288,8 @@ Use AWS Security Token Service (STS) to generate temporary credentials with:
 - Session token for enhanced security
 - Automatic expiration (Unix timestamp format)
 
-## Upstream Documentation
+## Further Documentation
 
 For more detailed information about the AWS S3 data plane extension, see:
 
-- [EDC AWS Technology Extensions](https://github.com/eclipse-edc/Technology-Aws/tree/v0.18.0/extensions/data-plane/data-plane-aws-s3) — pinned to v0.18.0, the EDC version MDS ships. The data plane modules were removed from upstream `main`, so branch links no longer resolve.
+- [`data-plane-aws-s3`](../../../extensions/data-plane/aws/data-plane-aws-s3) — the module MDS ships, maintained in this repository since the data plane modules were removed from upstream.
