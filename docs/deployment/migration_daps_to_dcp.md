@@ -87,7 +87,7 @@ vault kv put "secret/wallet.example.com-sts-client-secret" content="<client-secr
 
 The alias is arbitrary but must match `EDC_IAM_STS_OAUTH_CLIENT_SECRET_ALIAS` below. The convention is your DID **without** the `did:web:` prefix, followed by `-sts-client-secret`.
 
-> **Important:** The alias must not contain `:` or `%`, so never use the full DID (`did:web:...-sts-client-secret`). The connector URL-encodes the alias twice when it calls Vault, so an alias with a colon is looked up under a different key than the one you stored, and the connector cannot obtain an STS token. This also applies to a DID with a port or path (`did:web:host%3A8443:org`): replace every `:` and `%3A` in the alias with another character, for example `host-8443-org-sts-client-secret`.
+> **Note:** Store the secret under exactly the same name as the alias, without URL-encoding it, even if it contains characters like `:` or `%`.
 
 Leave the DAPS entries (`daps-private-key`, `daps-public-key`) in place — the DCP runtime ignores them, and keeping them makes rollback trivial. The `transfer-proxy-token-signer-*` keys are still required.
 
