@@ -8,7 +8,6 @@ dependencies {
     api(libs.edc.core.spi)
     api(libs.edc.sql.lease.spi)
 
-    implementation(libs.edc.sql.bootstrapper)
     implementation(libs.edc.sql.lease)
     implementation(libs.edc.core.lib)
 

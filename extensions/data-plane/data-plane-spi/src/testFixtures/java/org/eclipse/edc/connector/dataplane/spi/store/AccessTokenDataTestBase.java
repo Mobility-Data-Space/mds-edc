@@ -164,7 +164,7 @@ public abstract class AccessTokenDataTestBase {
     void query_defaultQuerySpec() {
         IntStream.range(0, 100).forEach(i -> getStore().store(accessTokenData("id" + i)));
         var q = QuerySpec.none();
-        assertThat(getStore().query(q)).hasSize(50);
+        assertThat(getStore().query(q)).hasSize(100);
     }
 
     @Test
