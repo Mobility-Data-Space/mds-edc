@@ -13,22 +13,37 @@ import org.junit.jupiter.api.extension.AfterAllCallback;
 import org.junit.jupiter.api.extension.BeforeAllCallback;
 import org.junit.jupiter.api.extension.ExtensionContext;
 
+import java.io.IOException;
 import java.net.URI;
+import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 
+import static io.restassured.RestAssured.given;
+import static io.restassured.http.ContentType.JSON;
 import static java.util.Map.entry;
 import static org.eclipse.edc.util.io.Ports.getFreePort;
 
 /**
- * A standalone data plane ({@code data-plane-standalone} launcher) of a control plane, that registers itself on the control plane
- * at boot: the control plane must be booted before. It shares the control plane's vault folder, as the components of
+ * A standalone data plane ({@code data-plane-standalone} launcher) of a control plane. At boot it gets registered on the
+ * control plane, and the control plane on it, as an operator would do: the control plane must be booted before. It shares the control plane's vault folder, as the components of
  * a connector do, so the secrets stored through the participant (e.g. the data sources' credentials, the transfer
  * proxy keys) are available to it, and its own database.
  */
 public class MdsDataPlane implements BeforeAllCallback, AfterAllCallback {
+
+    /**
+     * The transfer types the {@code data-plane-standalone} supports, as it logs them at start.
+     */
+    private static final Set<String> TRANSFER_TYPES = Set.of(
+            "HttpData-PULL", "HttpData-PULL-HttpData", "Kafka-PULL", "Kafka-PULL-HttpData",
+            "HttpData-PUSH", "HttpData-PUSH-HttpData", "AmazonS3-PUSH", "AmazonS3-PUSH-HttpData",
+            "AzureStorage-PUSH", "AzureStorage-PUSH-HttpData"
+    );
 
     private final String name;
     private final MdsParticipant controlPlane;
@@ -39,6 +54,9 @@ public class MdsDataPlane implements BeforeAllCallback, AfterAllCallback {
     private final List<Supplier<Map<String, String>>> systemProperties = new ArrayList<>();
     private final LazySupplier<Integer> signalingPort = new LazySupplier<>(Ports::getFreePort);
     private final LazySupplier<Integer> apiPort = new LazySupplier<>(Ports::getFreePort);
+    private final LazySupplier<Integer> managementPort = new LazySupplier<>(Ports::getFreePort);
+    private final String managementAuthKey = "data-plane-management-key";
+    private static final String MANAGEMENT_AUDIENCE = "mds-data-plane-management";
     private TestRuntime runtime;
     private boolean tokenExchange;
 
@@ -105,11 +123,18 @@ public class MdsDataPlane implements BeforeAllCallback, AfterAllCallback {
         return URI.create("http://localhost:%d/signaling/v1/dataflows".formatted(signalingPort.get()));
     }
 
+    /**
+     * The base URL of the data plane management API (e.g. the control plane registration).
+     */
+    public URI getManagementEndpoint() {
+        return URI.create("http://localhost:%d/management".formatted(managementPort.get()));
+    }
+
     public void boot(RuntimeType type) {
         var vaultFolder = controlPlane.getName();
+        var controlPlaneClientSecret = authorizationServer.registerClient(controlPlane.getId(), name);
         Map.of(
                 name + "-signaling-client-secret", authorizationServer.registerClient(name, controlPlane.getId()),
-                name + "-controlplane-client-secret", authorizationServer.registerClient(controlPlane.getId(), name),
                 name + "-management-api-key", controlPlane.getManagementAuthKey()
         ).forEach((key, value) -> vault.storeSecret(vaultFolder, key, value));
 
@@ -124,6 +149,8 @@ public class MdsDataPlane implements BeforeAllCallback, AfterAllCallback {
                         entry("web.http.port", apiPort.get() + ""),
                         entry("web.http.signaling.path", "/signaling"),
                         entry("web.http.signaling.port", signalingPort.get() + ""),
+                        entry("web.http.management.path", "/management"),
+                        entry("web.http.management.port", managementPort.get() + ""),
                         entry("web.http.public.path", "/public"),
                         entry("web.http.public.port", getFreePort() + ""),
                         entry("edc.core.retry.retries.max", "0"),
@@ -131,25 +158,117 @@ public class MdsDataPlane implements BeforeAllCallback, AfterAllCallback {
                         entry("edc.transfer.proxy.token.signer.privatekey.alias", "private-key-alias"),
                         entry("edc.dataplane.signaling.oauth2.jwks.url", authorizationServer.jwksUrl()),
                         entry("edc.dataplane.signaling.oauth2.issuer", authorizationServer.tokenUrl()),
-                        entry("edc.dataplane.controlplane.id", controlPlane.getId()),
-                        entry("edc.dataplane.controlplane.signaling.url", controlPlane.getSignalingEndpoint().toString()),
-                        entry("edc.dataplane.controlplane.registration.enabled", "true"),
                         entry("edc.dataplane.controlplane.management.url", controlPlane.getManagementEndpoint().toString()),
                         entry("edc.dataplane.controlplane.management.auth.key.alias", name + "-management-api-key")
                 )))
                 .configurationProvider(() -> ConfigFactory.fromMap(tokenExchange ? Map.of(
+                        "web.http.management.auth.type", "delegated",
+                        "web.http.management.auth.dac.key.url", authorizationServer.jwksUrl(),
+                        "web.http.management.auth.dac.audience", MANAGEMENT_AUDIENCE,
                         "edc.dataplane.signaling.authorization", "oauth2_token_exchange",
                         "edc.dataplane.signaling.oauth2.tokenexchange.url", authorizationServer.tokenUrl(),
                         "edc.dataplane.signaling.oauth2.tokenexchange.scope", "signaling",
                         "edc.dataplane.signaling.oauth2.tokenexchange.subjecttokenpath", authorizationServer.workloadCredentialFile(name).toString()
                 ) : Map.of(
+                        "web.http.management.auth.type", "tokenbased",
+                        "web.http.management.auth.key", managementAuthKey,
                         "edc.dataplane.signaling.oauth2.token.url", authorizationServer.tokenUrl(),
-                        "edc.dataplane.signaling.oauth2.client.secret.alias", name + "-signaling-client-secret",
-                        "edc.dataplane.controlplane.oauth2.client.secret.alias", name + "-controlplane-client-secret"
+                        "edc.dataplane.signaling.oauth2.client.secret.alias", name + "-signaling-client-secret"
                 )));
         configurationProviders.forEach(runtime::configurationProvider);
         systemProperties.forEach(runtime::systemProperties);
 
         runtime.boot();
+
+        registerControlPlane();
+        registerOnControlPlane(controlPlaneClientSecret);
+    }
+
+    /**
+     * Register the control plane on the data plane, through the data plane management API: the data plane uses its
+     * own configured credentials, so the authorization profile needs only the type. With token exchange, the operator
+     * authenticates with a token exchanged for the data plane management audience, otherwise with the API key.
+     */
+    private void registerControlPlane() {
+        var request = given().baseUri(getManagementEndpoint().toString());
+        if (tokenExchange) {
+            request.header("Authorization", "Bearer " + operatorToken());
+        } else {
+            request.header("x-api-key", managementAuthKey);
+        }
+        request.contentType(JSON)
+                .body(Map.of(
+                        "controlplaneId", controlPlane.getId(),
+                        "endpoint", controlPlane.getSignalingEndpoint().toString(),
+                        "authorization", Map.of("type", authorizationType())
+                ))
+                .put("/v1/controlplanes")
+                .then()
+                .statusCode(200);
+    }
+
+    /**
+     * Register the data plane on the control plane, through the control plane management API, with the transfer types
+     * it supports and the authorization profile the control plane uses to call it.
+     */
+    private void registerOnControlPlane(String controlPlaneClientSecret) {
+        var authorization = new HashMap<String, Object>();
+        authorization.put("type", authorizationType());
+        authorization.put("jwksUri", authorizationServer.jwksUrl());
+        if (tokenExchange) {
+            authorization.put("tokenExchangeEndpoint", authorizationServer.tokenUrl());
+            authorization.put("issuer", authorizationServer.tokenUrl());
+            authorization.put("resource", controlPlane.getId());
+            authorization.put("audience", "edcv");
+        } else {
+            authorization.put("tokenEndpoint", authorizationServer.tokenUrl());
+            authorization.put("clientId", controlPlane.getId());
+            authorization.put("clientSecret", controlPlaneClientSecret);
+        }
+
+        given()
+                .baseUri(controlPlane.getManagementEndpoint().toString())
+                .header("x-api-key", controlPlane.getManagementAuthKey())
+                .contentType(JSON)
+                .body(Map.of(
+                        "dataplaneId", name,
+                        "endpoint", getSignalingEndpoint().toString(),
+                        "profiles", TRANSFER_TYPES,
+                        "labels", Set.of(),
+                        "authorization", authorization
+                ))
+                .put("/v4/dataplanes")
+                .then()
+                .statusCode(200);
+    }
+
+    /**
+     * A token for the data plane management API, exchanged with the operator workload credential as jwtlet would.
+     */
+    private String operatorToken() {
+        var workloadCredentialFile = authorizationServer.workloadCredentialFile("operator");
+        String workloadCredential;
+        try {
+            workloadCredential = Files.readString(workloadCredentialFile);
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
+        return given()
+                .baseUri(authorizationServer.tokenUrl())
+                .contentType("application/x-www-form-urlencoded")
+                .formParam("grant_type", "urn:ietf:params:oauth:grant-type:token-exchange")
+                .formParam("subject_token", workloadCredential)
+                .formParam("subject_token_type", "urn:ietf:params:oauth:token-type:jwt")
+                .formParam("resource", "operator")
+                .formParam("audience", MANAGEMENT_AUDIENCE)
+                .formParam("scope", "data-plane-management")
+                .post()
+                .then()
+                .statusCode(200)
+                .extract().jsonPath().getString("access_token");
+    }
+
+    private String authorizationType() {
+        return tokenExchange ? "oauth2_token_exchange" : "oauth2_client_credentials";
     }
 }

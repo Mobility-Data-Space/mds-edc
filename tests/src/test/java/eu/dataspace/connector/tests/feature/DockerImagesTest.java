@@ -53,7 +53,8 @@ class DockerImagesTest {
     private static final List<String> DATA_PLANE_STORE_EXTENSIONS = List.of(
             // :extensions:data-plane:sql
             "Sql Data Plane Store",
-            "Sql AccessTokenData Store"
+            "Sql AccessTokenData Store",
+            "SQL Signaling Control Plane Store"
     );
     private static final List<String> WALLET_EXTENSIONS = List.of(
             // libs.edc.identityhub.feature.sql.bom
@@ -198,11 +199,9 @@ class DockerImagesTest {
             var keyPair = Crypto.generateKeyPair();
             Map.of(
                     "signaling-client-secret", "secret",
-                    "controlplane-client-secret", "secret",
                     "private-key-alias", Crypto.encode(keyPair.getPrivate()),
                     "public-key-alias", Crypto.encode(keyPair.getPublic())
             ).forEach((key, value) -> VAULT.storeSecret(name, key, value));
-            // no control plane management url: the data plane doesn't register itself, so it boots alone
             var config = ConfigFactory.fromMap(Map.ofEntries(
                             entry("edc.component.id", name),
                             entry("edc.participant.id", "provider"),
@@ -212,10 +211,7 @@ class DockerImagesTest {
                             entry("edc.dataplane.signaling.oauth2.token.url", "http://localhost/token"),
                             entry("edc.dataplane.signaling.oauth2.jwks.url", "http://localhost/jwks"),
                             entry("edc.dataplane.signaling.oauth2.issuer", "http://localhost"),
-                            entry("edc.dataplane.signaling.oauth2.client.secret.alias", "signaling-client-secret"),
-                            entry("edc.dataplane.controlplane.id", "provider"),
-                            entry("edc.dataplane.controlplane.oauth2.client.secret.alias", "controlplane-client-secret"),
-                            entry("edc.dataplane.controlplane.signaling.url", "http://localhost/signaling")
+                            entry("edc.dataplane.signaling.oauth2.client.secret.alias", "signaling-client-secret")
                     ))
                     .merge(VAULT.getConfig(name))
                     .merge(POSTGRES.getConfig(name));

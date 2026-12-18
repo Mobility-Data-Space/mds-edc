@@ -16,6 +16,9 @@ dependencies {
     runtimeOnly(libs.edc.configuration.filesystem)
     runtimeOnly(libs.edc.http)
     runtimeOnly(libs.edc.api.core)
+    runtimeOnly(libs.edc.auth.configuration)
+    runtimeOnly(libs.edc.auth.delegated)
+    runtimeOnly(libs.edc.auth.tokenbased)
     runtimeOnly(libs.edc.api.observability)
     runtimeOnly(libs.edc.version.api)
     runtimeOnly(libs.edc.security.core)
@@ -42,6 +45,7 @@ dependencies {
     implementation(project(":extensions:data-plane:aws:data-plane-aws-s3"))
     implementation(project(":extensions:data-plane:azure:data-plane-azure-storage"))
     implementation(project(":extensions:data-plane:sql:accesstokendata-store-sql"))
+    implementation(project(":extensions:data-plane:sql:controlplane-store-sql"))
     implementation(project(":extensions:data-plane:sql:data-plane-store-sql"))
     implementation(project(":extensions:data-plane:sql:observer-sql"))
 
