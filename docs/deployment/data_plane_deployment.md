@@ -4,17 +4,17 @@ The MDS Data Plane is a runtime that runs the data transfers (HTTP, AWS S3, Azur
 the connector's control plane. It corresponds to the [`launchers/data-plane-standalone`](../../launchers/data-plane-standalone)
 module and is published as the `data-plane-standalone` image.
 
-The connector images still embed a data plane: a standalone data plane registers on the control plane next to it, and
-the control plane picks one of the data planes that support the requested transfer type.
+The connector images still embed a data plane: a standalone data plane is registered on the control plane next to it,
+and the control plane picks one of the data planes that support the requested transfer type.
 
 ## How it works
 
 The control plane and the data plane talk through the [Data Plane Signaling](https://github.com/eclipse-dataplane-signaling/dataplane-signaling)
 protocol:
 
-- the data plane is registered on the control plane, with its signaling endpoint and the transfer types it supports:
-  by itself at start (`PUT <management-api>/v4/dataplanes`), when `edc.dataplane.controlplane.registration.enabled`
-  is set, or manually
+- the operator [registers](#registration) the data plane on the control plane, with its signaling endpoint and the
+  transfer types it supports, and the control plane on the data plane, with its signaling endpoint: nothing is
+  registered automatically
 - the control plane calls the data plane signaling API (`<signaling-endpoint>/v1/dataflows/*`) to prepare, start,
   suspend, resume and terminate the data flows
 - the data plane notifies the control plane signaling API (`<control-plane-signaling>/transfers/{id}/dataflow/*`)
@@ -34,10 +34,11 @@ verifies it against the server JWKS. The token subject has to be the caller id:
 | Caller        | OAuth2 client id                                    | Client secret                                          |
 |---------------|-----------------------------------------------------|--------------------------------------------------------|
 | Data plane    | the data plane id (`edc.component.id`)              | `edc.dataplane.signaling.oauth2.client.secret.alias`   |
-| Control plane | the control plane id (`edc.dataplane.controlplane.id`) | `edc.dataplane.controlplane.oauth2.client.secret.alias` |
+| Control plane | the control plane id (`controlplaneId` of its registration) | `clientSecret` of the data plane registration |
 
-The control plane credentials are sent to the control plane with the data plane registration: the control plane needs
-no OAuth2 configuration of its own.
+The operator puts the control plane credentials in the [data plane registration](#register-the-data-plane-on-the-control-plane):
+the control plane needs no OAuth2 configuration of its own. The data plane always uses its own configured credentials,
+so the [control plane registration](#register-the-control-plane-on-the-data-plane) carries no secret.
 
 The data plane also checks the `iss` and `aud` claims of the control plane tokens: `iss` has to be
 `edc.dataplane.signaling.oauth2.issuer`, and `aud` has to contain `edc.dataplane.signaling.oauth2.audience` (the data
@@ -55,10 +56,10 @@ caller id:
 | Caller        | Resource                                               | Workload credential                                              |
 |---------------|--------------------------------------------------------|------------------------------------------------------------------|
 | Data plane    | the data plane id (`edc.component.id`)                 | `edc.dataplane.signaling.oauth2.tokenexchange.subjecttokenpath`  |
-| Control plane | the control plane id (`edc.dataplane.controlplane.id`) | `edc.dps.oauth2.tokenexchange.subjecttokenpath` on the control plane |
+| Control plane | the control plane id (`controlplaneId` of its registration) | `edc.dps.oauth2.tokenexchange.subjecttokenpath` on the control plane |
 
-The data plane sends the broker token endpoint, issuer and JWKS, the control plane resource and the audience to the
-control plane with the registration. The control plane has to be configured with the scope it requests
+The operator puts the broker token endpoint, issuer and JWKS, the control plane resource and the audience in the
+[data plane registration](#register-the-data-plane-on-the-control-plane). The control plane has to be configured with the scope it requests
 (`edc.dps.oauth2.tokenexchange.scope`), as it requires the tokens to carry one, and with its workload credential.
 
 The data plane checks the `iss` claim of the control plane tokens against `edc.dataplane.signaling.oauth2.issuer`, and
@@ -68,13 +69,13 @@ The data plane checks the `iss` claim of the control plane tokens against `edc.d
 ## Prerequisites
 
 - **PostgreSQL**: a dedicated database (or schema) for the data plane. The schema is migrated at boot.
-- **HashiCorp Vault**: for the OAuth2 client secrets, the management API key, the transfer proxy keys and the secrets of
-  the data addresses (e.g. the S3 credentials).
+- **HashiCorp Vault**: for the OAuth2 client secret, the transfer proxy keys and the secrets of the data addresses (e.g.
+  the S3 credentials).
 - **An OAuth2 authorization server** that issues JWTs whose `sub` claim is the client id with the client credentials
   grant, with the data plane audience in the control plane tokens, and exposes its JWKS. With `oauth2_token_exchange`,
   a token exchange broker (e.g. jwtlet) that lets the data plane speak for its id and the control plane for its id.
-- **The control plane** reachable from the data plane on its signaling and management APIs, and the data plane
-  reachable from the control plane on its signaling API.
+- **The control plane** reachable from the data plane on its signaling API, and the data plane reachable from the
+  control plane on its signaling API.
 
 ## Configuration
 
@@ -91,6 +92,10 @@ web.http.public.path = /public
 web.http.public.port = 8185
 web.http.signaling.path = /api/signaling
 web.http.signaling.port = 8186
+web.http.management.path = /api/management
+web.http.management.port = 8182
+web.http.management.auth.type = tokenbased
+web.http.management.auth.key.alias = data-plane-management-api-key
 
 # The data plane endpoints as reachable by the counterparties and by the control plane
 edc.dataplane.api.public.baseurl = https://my-data-plane-address/public
@@ -101,14 +106,6 @@ edc.dataplane.signaling.oauth2.token.url = https://my-authorization-server/token
 edc.dataplane.signaling.oauth2.jwks.url = https://my-authorization-server/jwks
 edc.dataplane.signaling.oauth2.issuer = https://my-authorization-server
 edc.dataplane.signaling.oauth2.client.secret.alias = data-plane-client-secret
-
-# Control plane
-edc.dataplane.controlplane.id = my-control-plane
-edc.dataplane.controlplane.oauth2.client.secret.alias = control-plane-client-secret
-edc.dataplane.controlplane.signaling.url = http://my-connector:8186/api/signaling
-edc.dataplane.controlplane.management.url = http://my-connector:8182/api/management
-edc.dataplane.controlplane.management.auth.key.alias = management-api-key
-edc.dataplane.controlplane.registration.enabled = true
 
 # Transfer proxy (HTTP PULL) token keys
 edc.transfer.proxy.token.verifier.publickey.alias = public-key
@@ -128,7 +125,9 @@ edc.postgresql.migration.schema = mds_edc_schema
 
 | Setting                                                 | Required | Description |
 |---------------------------------------------------------|----------|-------------|
-| `edc.component.id`                                      | yes      | Data plane id, also its OAuth2 client id. Keep it stable, or every restart registers a new data plane. |
+| `edc.component.id`                                      | yes      | Data plane id, also its OAuth2 client id, as registered on the control plane. Keep it stable. |
+| `web.http.management.*`                                 | no       | Port and path of the data plane management API, that exposes the control plane registration. Default to `8182` and `/api/management`. |
+| `web.http.management.auth.*`                            | no       | Authentication of the data plane management API, as on the connector: `auth.type = tokenbased` with the API key in `auth.key`, or in the vault under `auth.key.alias`, or `auth.type = delegated` with JWTs, see [Usage with jwtlet](#usage-with-jwtlet-multi-participant-control-plane). Without it the API is not protected: always set it, or keep the port unreachable. |
 | `edc.dataplane.signaling.endpoint`                      | no       | Base URL of the signaling API as reachable by the control plane, without `/v1/dataflows`. Defaults to `http://<edc.hostname>:<port><path>`. |
 | `edc.dataplane.signaling.authorization`                 | no       | Signaling authorization profile: `oauth2_client_credentials` (default) or `oauth2_token_exchange`. |
 | `edc.dataplane.signaling.oauth2.jwks.url`               | yes      | JWKS of the OAuth2 authorization server (or token exchange broker). |
@@ -140,12 +139,8 @@ edc.postgresql.migration.schema = mds_edc_schema
 | `edc.dataplane.signaling.oauth2.tokenexchange.scope`    | `oauth2_token_exchange` | Scope requested by the data plane to the broker: the control plane requires the tokens to carry one. |
 | `edc.dataplane.signaling.oauth2.tokenexchange.audience` | no       | Audience requested by the data plane to the broker. Defaults to `edcv`. |
 | `edc.dataplane.signaling.oauth2.tokenexchange.subjecttokenpath` | no | File of the data plane workload credential. Defaults to `/var/run/secrets/kubernetes.io/serviceaccount/token`. |
-| `edc.dataplane.controlplane.id`                         | yes      | Control plane id: its OAuth2 client id, or the resource its tokens speak for with `oauth2_token_exchange`. |
-| `edc.dataplane.controlplane.oauth2.client.secret.alias` | `oauth2_client_credentials` | Vault alias of the control plane client secret. |
-| `edc.dataplane.controlplane.signaling.url`              | yes      | Base URL of the control plane signaling API (`web.http.signaling.*` on the connector). |
-| `edc.dataplane.controlplane.management.url`             | no       | Base URL of the control plane management API, without version. Required by the registration and by the observer. |
-| `edc.dataplane.controlplane.management.auth.key.alias`  | no       | Vault alias of the management API key. |
-| `edc.dataplane.controlplane.registration.enabled`       | no       | When `true`, the data plane registers itself at start (`PUT <management.url>/v4/dataplanes`), and doesn't start if the registration fails. Otherwise register the data plane manually. Defaults to `false`. |
+| `edc.dataplane.controlplane.management.url`             | no       | Base URL of the control plane management API, without version, used by the [Observer](../usage/mds_features/observer.md#standalone-data-plane). |
+| `edc.dataplane.controlplane.management.auth.key.alias`  | no       | Vault alias of the control plane management API key, used by the observer. |
 | `edc.dataplane.controlplane.participant.context.id`     | no       | Participant context the data plane acts for on a multi-participant control plane: when set, the [Observer](../usage/mds_features/observer.md#multi-participant-control-plane) uses the management API v5 on its resources, see [Usage with jwtlet](#usage-with-jwtlet-multi-participant-control-plane). Leave it unset with the MDS connector. |
 
 The data plane resolves the secrets referenced by the asset data addresses (e.g. the `keyName` of S3 and Azure, the
@@ -155,6 +150,82 @@ the vault: the consumer sends them inline in the destination data address.
 
 As for the connector, the image selects the Postgres persistence and the HashiCorp Vault (`edc.feature.persistence=postgres`,
 `edc.feature.vault=hashicorp`).
+
+## Registration
+
+Nothing is registered automatically: once both are running, the operator registers the data plane on the control plane
+and the control plane on the data plane. Both registrations are idempotent (`PUT`), and stay across restarts. At start
+the data plane logs its id, signaling endpoint and the transfer types it supports, as needed for its registration:
+
+```
+Data plane my-data-plane has to be registered on the control plane with the endpoint http://my-data-plane:8186/api/signaling/v1/dataflows and the transfer types [...]
+```
+
+### Register the data plane on the control plane
+
+Through the control plane management API (`/v4/dataplanes`, or the v5 one of a multi-participant control plane), with
+the authorization profile the control plane uses to call the data plane and to verify its calls.
+
+With `oauth2_client_credentials`, the control plane OAuth2 client credentials:
+
+```http
+PUT http://my-connector:8182/api/management/v4/dataplanes
+X-Api-Key: <control plane management API key>
+Content-Type: application/json
+
+{
+  "dataplaneId": "my-data-plane",
+  "endpoint": "http://my-data-plane:8186/api/signaling/v1/dataflows",
+  "profiles": ["HttpData-PULL", "HttpData-PUSH", "..."],
+  "labels": [],
+  "authorization": {
+    "type": "oauth2_client_credentials",
+    "tokenEndpoint": "https://my-authorization-server/token",
+    "clientId": "my-control-plane",
+    "clientSecret": "<control plane client secret>",
+    "jwksUri": "https://my-authorization-server/jwks"
+  }
+}
+```
+
+With `oauth2_token_exchange`, the broker and the control plane resource, no secret:
+
+```json
+{
+  "type": "oauth2_token_exchange",
+  "tokenExchangeEndpoint": "http://jwtlet:8080/token",
+  "issuer": "http://jwtlet:8080",
+  "jwksUri": "http://jwtlet:8080/.well-known/jwks.json",
+  "resource": "my-control-plane",
+  "audience": "edcv"
+}
+```
+
+`profiles` are the transfer types logged by the data plane at start. To remove the data plane, `DELETE` it from the
+control plane management API.
+
+### Register the control plane on the data plane
+
+Through the data plane management API (`web.http.management.*`), with the control plane signaling endpoint
+(`web.http.signaling.*` on the connector). The `controlplaneId` is the caller id of the control plane signaling
+tokens: its OAuth2 client id, or the resource its tokens speak for with `oauth2_token_exchange`. The authorization
+needs only the `type`, the one of `edc.dataplane.signaling.authorization`: the data plane calls the control plane with
+its own configured credentials.
+
+```http
+PUT http://my-data-plane:8182/api/management/v1/controlplanes
+X-Api-Key: <data plane management API key>
+Content-Type: application/json
+
+{
+  "controlplaneId": "my-control-plane",
+  "endpoint": "http://my-connector:8186/api/signaling",
+  "authorization": { "type": "oauth2_client_credentials" }
+}
+```
+
+To remove it: `DELETE <data plane management API>/v1/controlplanes/my-control-plane`. The data plane rejects the
+signaling of a control plane that isn't registered.
 
 ## Usage with jwtlet (multi-participant control plane)
 
@@ -168,8 +239,6 @@ This applies to the [Observer](../usage/mds_features/observer.md#multi-participa
 component that calls the management API, and to the Data Plane Signaling, with the
 [`oauth2_token_exchange`](#oauth2_token_exchange) profile: the data plane gets its tokens for its own id, and the control
 plane for its id.
-The automatic registration uses the management API v4 with the API key: keep it disabled, and register the data plane
-manually, if the control plane doesn't offer it.
 
 ### Complete configuration
 
@@ -189,6 +258,13 @@ web.http.public.path = /public
 web.http.public.port = 8185
 web.http.signaling.path = /api/signaling
 web.http.signaling.port = 8186
+web.http.management.path = /api/management
+web.http.management.port = 8182
+
+# Data plane management API (control plane registration), authorized with jwtlet tokens
+web.http.management.auth.type = delegated
+web.http.management.auth.dac.key.url = http://jwtlet.my-namespace.svc.cluster.local:8080/.well-known/jwks.json
+web.http.management.auth.dac.audience = mds-data-plane-management
 
 # The data plane endpoints as reachable by the counterparties and by the control plane
 edc.dataplane.api.public.baseurl = https://my-data-plane-address/public
@@ -203,9 +279,7 @@ edc.dataplane.signaling.oauth2.tokenexchange.scope = mds-data-plane-signaling
 edc.dataplane.signaling.oauth2.tokenexchange.audience = edcv
 edc.dataplane.signaling.oauth2.tokenexchange.subjecttokenpath = /var/run/secrets/jwtlet/token
 
-# Control plane
-edc.dataplane.controlplane.id = my-control-plane
-edc.dataplane.controlplane.signaling.url = http://my-control-plane:8186/api/signaling
+# Control plane management API, called by the observer
 edc.dataplane.controlplane.management.url = http://my-control-plane:8182/api/management
 
 # Control plane participant context: switches the observer to the management API v5
@@ -250,7 +324,10 @@ edc.postgresql.migration.schema = mds_edc_schema
 | `edc.component.id`                                                     | yes      | Data plane id, also its OAuth2 client id. Keep it stable, or every restart registers a new data plane. |
 | `edc.participant.id`                                                   | yes      | Participant id. |
 | `edc.participant.context.id`                                           | yes      | The data plane's own participant context id, required by its database migration. Must never change. |
-| `web.http.*`                                                           | yes      | Ports and paths of the default, public and signaling APIs. |
+| `web.http.*`                                                           | yes      | Ports and paths of the default, public, signaling and management APIs. |
+| `web.http.management.auth.type`                                       | yes      | `delegated`: the data plane management API, that exposes the [control plane registration](#register-the-control-plane-on-the-data-plane), accepts only jwtlet tokens. |
+| `web.http.management.auth.dac.key.url`                                | yes      | JWKS of jwtlet (`<issuer>/.well-known/jwks.json`), that verifies the token signature. |
+| `web.http.management.auth.dac.audience`                               | yes      | Expected `aud` claim of the tokens: an audience that jwtlet grants only to the ServiceAccount of the operator (e.g. the job that registers the control plane), in its resource mapping. Defaults to `edc.participant.id`. |
 | `edc.dataplane.api.public.baseurl`                                     | yes      | Public API URL as reachable by the counterparties. |
 | `edc.dataplane.signaling.endpoint`                                     | no       | Base URL of the signaling API as reachable by the control plane, without `/v1/dataflows`. Defaults to `http://<edc.hostname>:<port><path>`. |
 | `edc.dataplane.signaling.authorization`                                | yes      | `oauth2_token_exchange`, to authorize the signaling with jwtlet tokens. |
@@ -261,10 +338,7 @@ edc.postgresql.migration.schema = mds_edc_schema
 | `edc.dataplane.signaling.oauth2.tokenexchange.scope`                   | yes      | Scope requested to jwtlet for the data plane signaling tokens, granted to the data plane ServiceAccount for the data plane id. |
 | `edc.dataplane.signaling.oauth2.tokenexchange.audience`                | no       | Audience requested to jwtlet by both sides: its `token.audience`, or one of the `audiences` of the resource mapping. Defaults to `edcv`. |
 | `edc.dataplane.signaling.oauth2.tokenexchange.subjecttokenpath`        | no       | File of the ServiceAccount token projected with the jwtlet `token.client_audience`. Defaults to `/var/run/secrets/kubernetes.io/serviceaccount/token`. |
-| `edc.dataplane.controlplane.id`                                        | yes      | Control plane id, the resource the control plane signaling tokens speak for. |
-| `edc.dataplane.controlplane.signaling.url`                             | yes      | Base URL of the control plane signaling API. |
 | `edc.dataplane.controlplane.management.url`                            | yes      | Base URL of the control plane management API, without version: the observer calls `<url>/v5/participants/<participant context id>/...`. |
-| `edc.dataplane.controlplane.registration.enabled`                      | no       | Automatic registration through the management API v4 with the API key (`edc.dataplane.controlplane.management.auth.key.alias`). Keep it `false` (the default) when the control plane offers only the v5 one, and register the data plane manually. |
 | `edc.dataplane.controlplane.participant.context.id`                    | yes      | Participant context the data plane acts for on the control plane. The observer ignores the events of the other participant contexts. |
 | `edc.dataplane.controlplane.management.tokenexchange.url`              | yes      | Token endpoint of jwtlet (`/token` on its token exchange port). |
 | `edc.dataplane.controlplane.management.tokenexchange.scope`            | yes      | Scope requested to jwtlet, granted to the data plane ServiceAccount in its resource mapping, and mapped to the `management-api:catalog:read management-api:negotiations:read management-api:negotiations:write management-api:agreements:read management-api:transfers:read management-api:transfers:write` scopes. |
@@ -293,6 +367,11 @@ The vault folder has to hold, under these aliases:
 The control plane needs the `data-plane-signaling-oauth2-token-exchange` module (in the EDC control plane BOM) with
 `edc.dps.oauth2.tokenexchange.scope` (the scope of its signaling tokens, granted to its ServiceAccount for the control
 plane id) and `edc.dps.oauth2.tokenexchange.subjecttokenpath`.
+
+The operator registers the control plane on the data plane with a jwtlet token: it exchanges its ServiceAccount token
+for the `web.http.management.auth.dac.audience` audience, and sends it as `Authorization: Bearer <token>` instead of the
+API key. The data plane checks the token signature, audience and expiration, not its issuer, subject or scope: the
+audience is what keeps the other workloads out, so keep it dedicated to the data plane management API.
 
 The data plane doesn't start if `management.tokenexchange.url` or `management.tokenexchange.scope` is missing while
 `edc.dataplane.controlplane.participant.context.id` is set. A failed exchange fails the observer call, logged by the
