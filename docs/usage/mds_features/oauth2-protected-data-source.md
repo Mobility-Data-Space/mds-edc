@@ -64,7 +64,7 @@ If using the EDC UI to create an asset:
 
 To create an OAuth2-protected asset programmatically:
 
-**Endpoint:** `POST /api/management/v3/assets`
+**Endpoint:** `POST /api/management/v4/assets`
 
 **Headers:**
 
@@ -77,18 +77,7 @@ Content-Type: application/json
 
 ```json
 {
-  "@context": {
-    "@vocab": "https://w3id.org/edc/v0.0.1/ns/",
-    "dcat": "http://www.w3.org/ns/dcat#",
-    "dct": "http://purl.org/dc/terms/",
-    "owl": "http://www.w3.org/2002/07/owl#",
-    "mobilitydcatap": "https://w3id.org/mobilitydcat-ap/",
-    "mobilitydcatap-theme": "https://w3id.org/mobilitydcat-ap/mobility-theme/",
-    "adms": "http://www.w3.org/ns/adms#",
-    "edc": "https://w3id.org/edc/v0.0.1/ns/",
-    "skos": "http://www.w3.org/2004/02/skos/core#",
-    "rdf": "http://www.w3.org/2000/01/rdf-schema#"
-  },
+  "@context": "https://w3id.org/mobility-dataspace/connector/management/v1",
   "@type": "Asset",
   "@id": "oauth2-protected-asset-1",
   "properties": {
@@ -98,12 +87,11 @@ Content-Type: application/json
     }
   },
   "dataAddress": {
-    "@type": "DataAddress",
     "type": "HttpData",
     "baseUrl": "https://api.example.com/protected-endpoint",
-    "oauth2:tokenUrl": "https://auth.example.com/oauth/token",
-    "oauth2:clientId": "your-client-id",
-    "oauth2:clientSecretKey": "my-api-secret"
+    "edc:oauth2:tokenUrl": "https://auth.example.com/oauth/token",
+    "edc:oauth2:clientId": "your-client-id",
+    "edc:oauth2:clientSecretKey": "my-api-secret"
   }
 }
 ```
@@ -215,18 +203,7 @@ Then reference it in your asset configuration:
 
 ```json
 {
-  "@context": {
-    "@vocab": "https://w3id.org/edc/v0.0.1/ns/",
-    "dcat": "http://www.w3.org/ns/dcat#",
-    "dct": "http://purl.org/dc/terms/",
-    "owl": "http://www.w3.org/2002/07/owl#",
-    "mobilitydcatap": "https://w3id.org/mobilitydcat-ap/",
-    "mobilitydcatap-theme": "https://w3id.org/mobilitydcat-ap/mobility-theme/",
-    "adms": "http://www.w3.org/ns/adms#",
-    "edc": "https://w3id.org/edc/v0.0.1/ns/",
-    "skos": "http://www.w3.org/2004/02/skos/core#",
-    "rdf": "http://www.w3.org/2000/01/rdf-schema#"
-  },
+  "@context": "https://w3id.org/mobility-dataspace/connector/management/v1",
   "@type": "Asset",
   "@id": "weather-data-munich",
   "properties": {
@@ -236,12 +213,11 @@ Then reference it in your asset configuration:
     }
   },
   "dataAddress": {
-    "@type": "DataAddress",
     "type": "HttpData",
     "baseUrl": "https://api.weather-service.com/v1/current?city=Munich",
-    "oauth2:tokenUrl": "https://auth.weather-service.com/oauth/token",
-    "oauth2:clientId": "mds-connector-client",
-    "oauth2:clientSecretKey": "weather-api-secret"
+    "edc:oauth2:tokenUrl": "https://auth.weather-service.com/oauth/token",
+    "edc:oauth2:clientId": "mds-connector-client",
+    "edc:oauth2:clientSecretKey": "weather-api-secret"
   }
 }
 ```

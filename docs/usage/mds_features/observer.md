@@ -36,7 +36,7 @@ vault kv put secret/observer-api-key content='your-api-key-value'
 
 ### 2. Create the Event-Sink Offer
 
-**Endpoint:** `POST /v3/assets`
+**Endpoint:** `POST /v4/assets`
 
 **Headers:**
 
@@ -49,14 +49,11 @@ Content-Type: application/json
 
 ```json
 {
-  "@context": {
-    "@vocab": "https://w3id.org/edc/v0.0.1/ns/"
-  },
+  "@context": "https://w3id.org/mobility-dataspace/connector/management/v1",
   "@type": "Asset",
   "@id": "event-sink",
   "properties": {},
   "dataAddress": {
-    "@type": "DataAddress",
     "type": "HttpData",
     "baseUrl": "https://observer.example.com/api/v1/events",
     "method": "POST",

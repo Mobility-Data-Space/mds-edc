@@ -6,7 +6,7 @@ This walkthrough is a reference for systems integrators using the Management API
 
 The EDC implements the [Dataspace Protocol (DSP)](https://eclipse-dataspace-protocol-base.github.io/DataspaceProtocol/2025-1-err1/), as specified by the IDSA. The Management API V4 introduces JSON Schema validation for all payloads, making request structures more predictable while retaining JSON-LD semantics under the hood.
 
-> **Migrating from V3?** The archived V3 documentation is available in the [v3/](./v3/) subfolder. V3 was deprecated at release `v2.6.0` alongside the promotion of V4 to stable.
+> **Migrating from V3?** V3 is no longer available: its endpoints return 404. See [What Changed in V4](#what-changed-in-v4) and the [upgrade to 1.0 document](../../development/upgrade_to_1.0.md#1-management-api-v4).
 
 > **Interactive API reference.** The OpenAPI specifications for every connector flavour are published with [Swagger UI](https://mobility-data-space.github.io/mds-edc/), where you can browse endpoints, inspect schemas, and try out requests.
 

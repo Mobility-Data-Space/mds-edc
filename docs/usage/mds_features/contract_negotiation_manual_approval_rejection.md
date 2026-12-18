@@ -121,17 +121,17 @@ Setting the private property `https://w3id.org/edc/v0.0.1/ns/manualApproval` to 
 
 Query for negotiations waiting for approval using the contract negotiations request endpoint:
 
-**Endpoint**: `POST /v3/contractnegotiations/request`
+**Endpoint**: `POST /v4/contractnegotiations/request`
 
 **Request Body**:
 
 ```json
 {
-  "@context": {
-    "@vocab": "https://w3id.org/edc/v0.0.1/ns/"
-  },
+  "@context": "https://w3id.org/mobility-dataspace/connector/management/v1",
+  "@type": "QuerySpec",
   "filterExpression": [
     {
+      "@type": "Criterion",
       "operandLeft": "pending",
       "operator": "=",
       "operandRight": true
