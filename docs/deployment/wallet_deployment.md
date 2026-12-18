@@ -104,7 +104,7 @@ curl -fsS -X POST "${WALLET_HOST}/api/identity/v1/participants" \
   "did": "${PARTICIPANT_DID}",
   "active": true,
   "serviceEndpoint": {
-    "id": "$(uuidgen)",
+    "id": "${PARTICIPANT_DID}#credential-service",
     "type": "CredentialService",
     "serviceEndpoint": "${WALLET_HOST}/api/credentials/v1/participants/${PARTICIPANT_CONTEXT_ID_PATH}"
   },
@@ -120,6 +120,7 @@ JSON
 Notes on the request body:
 
 - `participantContextId` — the wallet-internal identifier and the path segment on `/v1/participants/{id}`. Any unique string works; use the DID so the wallet, issuer, and seed scripts all key participants the same way.
+- `serviceEndpoint.id` must be a URI; use a DID URL of the participant's DID, e.g. `<did>#credential-service`. A bare UUID is rejected with 400.
 - `serviceEndpoint.type` must be `CredentialService`; this is the endpoint the issuer will POST issued VCs to, so the URL must be reachable from the issuer.
 - `serviceEndpoint.serviceEndpoint` must include `/v1/participants/<url-encoded contextId>` — the wallet consumes this value verbatim in the DID document, and the issuer follows it as-is when delivering credentials. A bare host produces a DID document that no issuer can honour. Note that this is the DCP Credential Service protocol API (`/api/credentials`), not the Identity admin API (`/api/identity`): the two are versioned independently.
 - `key.privateKeyAlias` — the Vault alias the wallet will use to store the generated private key. Any string is accepted; align it with your Vault path conventions.

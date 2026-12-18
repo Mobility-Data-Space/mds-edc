@@ -6,7 +6,7 @@ bouncycastle = "1.87"
 dataplane-sdk = "1.4.0"
 dcp-tck = "1.2.2"
 dsp-tck = "1.0.3"
-edc = "1.0.0-RC9"
+edc = "1.0.0"
 flyway = "13.14.0"
 jakarta-annotation = "3.0.0"
 jose4j = "0.9.7"
@@ -57,7 +57,6 @@ edc-participant-context-core = { module = "org.eclipse.edc:participant-context-c
 edc-participant-context-spi = { module = "org.eclipse.edc:participant-context-spi", version.ref = "edc" }
 edc-runtime-core = { module = "org.eclipse.edc:runtime-core", version.ref = "edc" }
 edc-security-core = { module = "org.eclipse.edc:security-core", version.ref = "edc" }
-edc-sql-bootstrapper = { module = "org.eclipse.edc:sql-bootstrapper", version.ref = "edc" }
 edc-sql-core = { module = "org.eclipse.edc:sql-core", version.ref = "edc" }
 edc-sql-lease = { module = "org.eclipse.edc:sql-lease", version.ref = "edc" }
 edc-sql-lease-core = { module = "org.eclipse.edc:sql-lease-core", version.ref = "edc" }
