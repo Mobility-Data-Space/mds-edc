@@ -25,7 +25,6 @@ import org.eclipse.edc.spi.system.ServiceExtension;
 import org.eclipse.edc.spi.system.ServiceExtensionContext;
 import org.eclipse.edc.spi.types.TypeManager;
 import org.eclipse.edc.sql.QueryExecutor;
-import org.eclipse.edc.sql.bootstrapper.SqlSchemaBootstrapper;
 import org.eclipse.edc.sql.lease.spi.LeaseStatements;
 import org.eclipse.edc.sql.lease.spi.SqlLeaseContextBuilderProvider;
 import org.eclipse.edc.transaction.datasource.spi.DataSourceRegistry;
@@ -62,9 +61,6 @@ public class SqlDataPlaneStoreExtension implements ServiceExtension {
     @Inject
     private QueryExecutor queryExecutor;
     @Inject
-    private SqlSchemaBootstrapper sqlSchemaBootstrapper;
-
-    @Inject
     private SqlLeaseContextBuilderProvider leaseContextBuilderProvider;
     @Inject
     private LeaseStatements leaseStatements;
@@ -76,7 +72,6 @@ public class SqlDataPlaneStoreExtension implements ServiceExtension {
 
     @Provider
     public DataPlaneStore dataPlaneStore(ServiceExtensionContext context) {
-        sqlSchemaBootstrapper.addStatementFromResource(dataSourceName, "dataplane-schema.sql");
         var leaseContextBuilder = leaseContextBuilderProvider.createContextBuilder(getStatementImpl().getDataPlaneTable());
         return new SqlDataPlaneStore(dataSourceRegistry, dataSourceName, transactionContext,
                 getStatementImpl(), leaseContextBuilder, typeManager.getMapper(), queryExecutor);

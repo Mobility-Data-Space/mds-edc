@@ -31,7 +31,6 @@ dependencies {
     runtimeOnly(libs.edc.transaction.local)
     runtimeOnly(libs.edc.sql.lease)
     runtimeOnly(libs.edc.sql.lease.core)
-    runtimeOnly(libs.edc.sql.bootstrapper)
     runtimeOnly(libs.postgres)
 
     implementation(project(":extensions:data-plane:data-plane-core"))

@@ -163,7 +163,7 @@ public class Wallet implements BeforeAllCallback, AfterAllCallback {
                         "did", did.get(),
                         "active", "true",
                         "serviceEndpoint", Map.of(
-                                "id", UUID.randomUUID().toString(),
+                                "id", "%s#credential-service".formatted(did.get()),
                                 "type", "CredentialService",
                                 "serviceEndpoint", "%s/v1/participants/%s".formatted(
                                         credentialsEndpoint.get().toString(),
