@@ -13,6 +13,7 @@
 
 package eu.dataspace.connector.tests.extensions;
 
+import eu.dataspace.connector.tests.DockerImages;
 import io.restassured.http.ContentType;
 import org.eclipse.edc.junit.utils.LazySupplier;
 import org.junit.jupiter.api.extension.AfterAllCallback;
@@ -21,10 +22,7 @@ import org.junit.jupiter.api.extension.ExtensionContext;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
@@ -43,7 +41,7 @@ public class IssuerExtension implements BeforeAllCallback, AfterAllCallback {
     private static final String SUPER_USER = "super-user";
     private static final String SUPER_USER_API_KEY = Base64.getEncoder().encodeToString(SUPER_USER.getBytes()) + "." + UUID.randomUUID();
 
-    private final GenericContainer<?> container = new GenericContainer<>(issuerImage());
+    private final GenericContainer<?> container = new GenericContainer<>(DockerImages.fromDockerfile("issuer/Dockerfile"));
 
     private final LazySupplier<URI> didEndpoint = new LazySupplier<>(() -> URI.create("http://localhost:" + getFreePort() + "/"));
     private final LazySupplier<URI> issuanceEndpoint = new LazySupplier<>(() -> URI.create("http://localhost:" + getFreePort() + "/issuance"));
@@ -203,25 +201,6 @@ public class IssuerExtension implements BeforeAllCallback, AfterAllCallback {
                 .statusCode(200)
                 .extract()
                 .body().jsonPath().getString("apiKey");
-    }
-
-    /**
-     * The image is declared in the issuer/Dockerfile test resource, so that dependabot can keep it up to date.
-     */
-    private static String issuerImage() {
-        try (var dockerfile = IssuerExtension.class.getClassLoader().getResourceAsStream("issuer/Dockerfile")) {
-            if (dockerfile == null) {
-                throw new IllegalStateException("issuer/Dockerfile resource not found");
-            }
-            return new String(dockerfile.readAllBytes(), StandardCharsets.UTF_8).lines()
-                    .map(String::trim)
-                    .filter(line -> line.startsWith("FROM "))
-                    .map(line -> line.substring("FROM ".length()).trim())
-                    .findFirst()
-                    .orElseThrow(() -> new IllegalStateException("No FROM instruction in issuer/Dockerfile"));
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
     }
 
 }

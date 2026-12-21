@@ -23,6 +23,7 @@ updates:
     directories:
       - "launchers"
       - "tests/src/test/resources/issuer"
+      - "tests/src/test/resources/vanilla-edc"
     schedule:
       interval: "weekly"
       day: "monday"
