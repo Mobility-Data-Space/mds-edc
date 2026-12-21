@@ -8,6 +8,7 @@ import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import eu.dataspace.connector.tests.extensions.VaultExtension;
 import org.eclipse.edc.api.authentication.OauthServer;
+import org.eclipse.edc.connector.controlplane.test.system.utils.Participant;
 import org.eclipse.edc.connector.controlplane.test.system.utils.client.ManagementApiClientV5;
 import org.eclipse.edc.junit.utils.LazySupplier;
 import org.eclipse.edc.spi.system.configuration.Config;
@@ -115,6 +116,21 @@ public class VanillaControlPlane implements SignalingControlPlane, BeforeAllCall
         return participantContextId;
     }
 
+    /**
+     * The DSP endpoint of the participant context: {@code <protocol>/<participant context id>/<dataspace profile>}.
+     */
+    public String getProtocolUrl() {
+        return protocolEndpoint.get() + "/" + participantContextId + "/" + DEFAULT_PROFILE_ID;
+    }
+
+    /**
+     * The vanilla participant as counter party of the catalog, negotiation and transfer requests of an
+     * {@link MdsParticipant}, that only needs its id and its DSP endpoint.
+     */
+    public Participant asCounterParty() {
+        return new DspCounterParty(getId(), name, getProtocolUrl());
+    }
+
     @Override
     public URI getSignalingEndpoint() {
         return signalingEndpoint.get();
@@ -189,6 +205,22 @@ public class VanillaControlPlane implements SignalingControlPlane, BeforeAllCall
             return new ECKeyGenerator(Curve.P_256).keyID(UUID.randomUUID().toString()).generate();
         } catch (JOSEException e) {
             throw new RuntimeException(e);
+        }
+    }
+
+    private static class DspCounterParty extends Participant {
+
+        private final String protocolUrl;
+
+        DspCounterParty(String id, String name, String protocolUrl) {
+            this.id = id;
+            this.name = name;
+            this.protocolUrl = protocolUrl;
+        }
+
+        @Override
+        public String getProtocolUrl() {
+            return protocolUrl;
         }
     }
 }
