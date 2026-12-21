@@ -1,7 +1,7 @@
 [versions]
 assertj = "3.27.7"
 awaitility = "4.4.0"
-aws = "2.60.4"
+aws = "2.61.3"
 bouncycastle = "1.87"
 dataplane-sdk = "1.4.0"
 dcp-tck = "1.2.2"
