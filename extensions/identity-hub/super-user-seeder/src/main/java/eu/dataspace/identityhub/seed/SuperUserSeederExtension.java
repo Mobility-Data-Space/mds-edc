@@ -58,13 +58,14 @@ public class SuperUserSeederExtension implements ServiceExtension {
             return;
         }
 
+        var did = "did:web:%s".formatted(superUserId); // doesn't matter, not intended for resolution
         var manifest = ParticipantManifest.Builder.newInstance()
                 .participantContextId(superUserId)
-                .did("did:web:%s".formatted(superUserId)) // doesn't matter, not intended for resolution
+                .did(did)
                 .active(true)
                 .key(KeyDescriptor.Builder.newInstance()
                         .keyGeneratorParams(Map.of("algorithm", "EdDSA", "curve", "Ed25519"))
-                        .keyId("%s-key".formatted(superUserId))
+                        .keyId("%s#%s-key".formatted(did, superUserId))
                         .privateKeyAlias("%s-alias".formatted(superUserId))
                         .build())
                 .scopes(List.of("identity-api:admin"))
