@@ -22,7 +22,7 @@ rest-assured = "7.0.0"
 swagger = "2.2.56"
 testcontainers = "2.0.5"
 testcontainers-keycloak = "4.4.1"
-wiremock = "3.13.2"
+wiremock = "3.13.3"
 
 [libraries]
 edc-api-core = { module = "org.eclipse.edc:api-core", version.ref = "edc" }
