@@ -141,8 +141,8 @@ public class Wallet implements BeforeAllCallback, AfterAllCallback {
                 .participantContextId(participantContexts.get(holderDid).participantContextId())
                 .requestId(requestId)
                 .state(HolderRequestState.REQUESTED.code())
-                .requestedCredential("membershipCredential-id", "MembershipCredential", "VC1_0_JWT")
-                .requestedCredential("sensitiveDataCredential-id", "SensitiveDataCredential", "VC1_0_JWT")
+                .requestedCredential("membershipCredential-id", "MembershipCredential", "VC2_0_JOSE")
+                .requestedCredential("sensitiveDataCredential-id", "SensitiveDataCredential", "VC2_0_JOSE")
                 .build()).orElseThrow(f -> new IllegalStateException(f.getFailureDetail()));
         return requestId;
     }
