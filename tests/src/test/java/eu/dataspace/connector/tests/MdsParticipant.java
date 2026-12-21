@@ -57,7 +57,7 @@ import static org.eclipse.edc.jsonld.spi.JsonLdKeywords.TYPE;
 import static org.eclipse.edc.spi.constants.CoreConstants.EDC_NAMESPACE;
 import static org.eclipse.edc.util.io.Ports.getFreePort;
 
-public class MdsParticipant extends Participant implements BeforeAllCallback, AfterAllCallback, BeforeEachCallback, AfterEachCallback {
+public class MdsParticipant extends Participant implements SignalingControlPlane, BeforeAllCallback, AfterAllCallback, BeforeEachCallback, AfterEachCallback {
 
     private final LazySupplier<Integer> eventReceiverPort = new LazySupplier<>(Ports::getFreePort);
     private final LazySupplier<Integer> signalingPort = new LazySupplier<>(Ports::getFreePort);
@@ -187,11 +187,28 @@ public class MdsParticipant extends Participant implements BeforeAllCallback, Af
         return config;
     }
 
-    /**
-     * The control plane signaling API, that the data planes call back.
-     */
+    @Override
     public URI getSignalingEndpoint() {
         return URI.create("http://localhost:%d/signaling".formatted(signalingPort.get()));
+    }
+
+    /**
+     * The participant context of an MDS connector has the participant id, see {@code edc.participant.context.id}.
+     */
+    @Override
+    public String getParticipantContextId() {
+        return id;
+    }
+
+    @Override
+    public void registerDataPlane(Map<String, Object> registration) {
+        baseManagementRequest()
+                .contentType(JSON)
+                .body(registration)
+                .put("/dataplanes")
+                .then()
+                .log().ifValidationFails()
+                .statusCode(200);
     }
 
     public URI getManagementEndpoint() {

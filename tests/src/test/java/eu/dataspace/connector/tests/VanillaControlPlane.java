@@ -27,6 +27,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
+import static io.restassured.http.ContentType.JSON;
 import static java.util.Map.entry;
 import static org.eclipse.edc.connector.controlplane.test.system.utils.Participants.DEFAULT_PROFILE_ID;
 import static org.eclipse.edc.util.io.Ports.getFreePort;
@@ -40,7 +41,7 @@ import static org.eclipse.edc.util.io.Ports.getFreePort;
  * and trusts the MDS issuer. Its Management API (v5) is authenticated by OAuth2 tokens, signed here by a key whose
  * JWKS is served by a mock authorization server.
  */
-public class VanillaControlPlane implements BeforeAllCallback, AfterAllCallback {
+public class VanillaControlPlane implements SignalingControlPlane, BeforeAllCallback, AfterAllCallback {
 
     private static final String OAUTH2_ISSUER = "vanilla-management-issuer";
 
@@ -99,12 +100,35 @@ public class VanillaControlPlane implements BeforeAllCallback, AfterAllCallback 
         return client;
     }
 
+    @Override
+    public String getName() {
+        return name;
+    }
+
+    @Override
+    public String getId() {
+        return did.get();
+    }
+
+    @Override
     public String getParticipantContextId() {
         return participantContextId;
     }
 
-    public String getDid() {
-        return did.get();
+    @Override
+    public URI getSignalingEndpoint() {
+        return signalingEndpoint.get();
+    }
+
+    @Override
+    public void registerDataPlane(Map<String, Object> registration) {
+        client.baseManagementRequest(participantContextId)
+                .contentType(JSON)
+                .body(registration)
+                .put("/v5/participants/{participantContextId}/dataplanes", participantContextId)
+                .then()
+                .log().ifValidationFails()
+                .statusCode(200);
     }
 
     /**

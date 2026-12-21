@@ -29,8 +29,9 @@ import static java.util.Map.entry;
 import static org.eclipse.edc.util.io.Ports.getFreePort;
 
 /**
- * A standalone data plane ({@code data-plane-standalone} launcher) of a control plane. At boot it gets registered on the
- * control plane, and the control plane on it, as an operator would do: the control plane must be booted before. It shares the control plane's vault folder, as the components of
+ * A standalone data plane ({@code data-plane-standalone} launcher) of a control plane, an MDS connector or a vanilla EDC
+ * one. At boot it gets registered on the control plane, and the control plane on it, as an operator would do: the
+ * control plane must be booted before. It shares the control plane's vault folder, as the components of
  * a connector do, so the secrets stored through the participant (e.g. the data sources' credentials, the transfer
  * proxy keys) are available to it, and its own database.
  */
@@ -46,7 +47,7 @@ public class MdsDataPlane implements BeforeAllCallback, AfterAllCallback {
     );
 
     private final String name;
-    private final MdsParticipant controlPlane;
+    private final SignalingControlPlane controlPlane;
     private final VaultExtension vault;
     private final PostgresqlExtension postgres;
     private final SignalingAuthorizationServerExtension authorizationServer;
@@ -60,7 +61,7 @@ public class MdsDataPlane implements BeforeAllCallback, AfterAllCallback {
     private TestRuntime runtime;
     private boolean tokenExchange;
 
-    public MdsDataPlane(String name, MdsParticipant controlPlane, VaultExtension vault, PostgresqlExtension postgres,
+    public MdsDataPlane(String name, SignalingControlPlane controlPlane, VaultExtension vault, PostgresqlExtension postgres,
                         SignalingAuthorizationServerExtension authorizationServer) {
         this.name = name;
         this.controlPlane = controlPlane;
@@ -91,8 +92,11 @@ public class MdsDataPlane implements BeforeAllCallback, AfterAllCallback {
      * configures the control plane too, so it must be called before the control plane boots.
      */
     public MdsDataPlane tokenExchange() {
+        if (!(controlPlane instanceof MdsParticipant mdsControlPlane)) {
+            throw new IllegalStateException("The token exchange is configured only on MDS control planes");
+        }
         tokenExchange = true;
-        controlPlane.configurationProvider(() -> ConfigFactory.fromMap(Map.of(
+        mdsControlPlane.configurationProvider(() -> ConfigFactory.fromMap(Map.of(
                 "edc.dps.oauth2.tokenexchange.subjecttokenpath", authorizationServer.workloadCredentialFile(controlPlane.getId()).toString(),
                 "edc.dps.oauth2.tokenexchange.scope", "signaling",
                 // the control plane accepts only data plane registrations that name its own broker
@@ -136,11 +140,8 @@ public class MdsDataPlane implements BeforeAllCallback, AfterAllCallback {
 
     public void boot(RuntimeType type) {
         var vaultFolder = controlPlane.getName();
-        var controlPlaneClientSecret = authorizationServer.registerClient(controlPlane.getId(), name);
-        Map.of(
-                name + "-signaling-client-secret", authorizationServer.registerClient(name, controlPlane.getId()),
-                name + "-management-api-key", controlPlane.getManagementAuthKey()
-        ).forEach((key, value) -> vault.storeSecret(vaultFolder, key, value));
+        var controlPlaneClientSecret = authorizationServer.registerClient(controlPlane.getParticipantContextId(), name);
+        vault.storeSecret(vaultFolder, name + "-signaling-client-secret", authorizationServer.registerClient(name, controlPlane.getParticipantContextId()));
 
         runtime = MdsParticipantFactory.vaultPostgresqlRuntime(type, name, "data-plane-standalone")
                 .configurationProvider(() -> vault.getConfig(vaultFolder))
@@ -148,7 +149,7 @@ public class MdsDataPlane implements BeforeAllCallback, AfterAllCallback {
                 .configurationProvider(() -> ConfigFactory.fromMap(Map.ofEntries(
                         entry("edc.component.id", name),
                         entry("edc.participant.id", controlPlane.getId()),
-                        entry("edc.participant.context.id", controlPlane.getId()),
+                        entry("edc.participant.context.id", controlPlane.getParticipantContextId()),
                         entry("web.http.path", "/api"),
                         entry("web.http.port", apiPort.get() + ""),
                         entry("web.http.signaling.path", "/signaling"),
@@ -161,10 +162,9 @@ public class MdsDataPlane implements BeforeAllCallback, AfterAllCallback {
                         entry("edc.transfer.proxy.token.verifier.publickey.alias", "public-key-alias"),
                         entry("edc.transfer.proxy.token.signer.privatekey.alias", "private-key-alias"),
                         entry("edc.dataplane.signaling.oauth2.jwks.url", authorizationServer.jwksUrl()),
-                        entry("edc.dataplane.signaling.oauth2.issuer", authorizationServer.tokenUrl()),
-                        entry("edc.dataplane.controlplane.management.url", controlPlane.getManagementEndpoint().toString()),
-                        entry("edc.dataplane.controlplane.management.auth.key.alias", name + "-management-api-key")
+                        entry("edc.dataplane.signaling.oauth2.issuer", authorizationServer.tokenUrl())
                 )))
+                .configurationProvider(this::controlPlaneManagementConfiguration)
                 .configurationProvider(() -> ConfigFactory.fromMap(tokenExchange ? Map.of(
                         "web.http.management.auth.type", "delegated",
                         "web.http.management.auth.dac.key.url", authorizationServer.jwksUrl(),
@@ -202,13 +202,27 @@ public class MdsDataPlane implements BeforeAllCallback, AfterAllCallback {
         }
         request.contentType(JSON)
                 .body(Map.of(
-                        "controlplaneId", controlPlane.getId(),
+                        "controlplaneId", controlPlane.getParticipantContextId(),
                         "endpoint", controlPlane.getSignalingEndpoint().toString(),
                         "authorization", Map.of("type", authorizationType())
                 ))
                 .put("/v1/controlplanes")
                 .then()
                 .statusCode(200);
+    }
+
+    /**
+     * The MDS control plane management API, that the observer calls: a vanilla control plane has no observer.
+     */
+    private Config controlPlaneManagementConfiguration() {
+        if (!(controlPlane instanceof MdsParticipant mdsControlPlane)) {
+            return ConfigFactory.empty();
+        }
+        vault.storeSecret(controlPlane.getName(), name + "-management-api-key", mdsControlPlane.getManagementAuthKey());
+        return ConfigFactory.fromMap(Map.of(
+                "edc.dataplane.controlplane.management.url", mdsControlPlane.getManagementEndpoint().toString(),
+                "edc.dataplane.controlplane.management.auth.key.alias", name + "-management-api-key"
+        ));
     }
 
     /**
@@ -226,24 +240,17 @@ public class MdsDataPlane implements BeforeAllCallback, AfterAllCallback {
             authorization.put("audience", "edcv");
         } else {
             authorization.put("tokenEndpoint", authorizationServer.tokenUrl());
-            authorization.put("clientId", controlPlane.getId());
+            authorization.put("clientId", controlPlane.getParticipantContextId());
             authorization.put("clientSecret", controlPlaneClientSecret);
         }
 
-        given()
-                .baseUri(controlPlane.getManagementEndpoint().toString())
-                .header("x-api-key", controlPlane.getManagementAuthKey())
-                .contentType(JSON)
-                .body(Map.of(
-                        "dataplaneId", name,
-                        "endpoint", getSignalingEndpoint().toString(),
-                        "profiles", TRANSFER_TYPES,
-                        "labels", Set.of(),
-                        "authorization", authorization
-                ))
-                .put("/v4/dataplanes")
-                .then()
-                .statusCode(200);
+        controlPlane.registerDataPlane(Map.of(
+                "dataplaneId", name,
+                "endpoint", getSignalingEndpoint().toString(),
+                "profiles", TRANSFER_TYPES,
+                "labels", Set.of(),
+                "authorization", authorization
+        ));
     }
 
     /**
