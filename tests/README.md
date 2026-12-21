@@ -53,3 +53,7 @@ Some tests reach into the runtime, so they need it embedded:
 Management API v5, as another participant of the dataspace would do. It is a virtual control plane hosting a single
 participant context, that uses DCP with the MDS wallet and issuer. The `vanilla-edc` tests verify that an MDS connector
 interoperates with it.
+
+The image has no data plane: an `MdsDataPlane` (the `data-plane-standalone` launcher) is registered on it through the
+Management API v5, and runs its side of the transfers over the Data Plane Signaling API. A `MdsDataPlane` works with
+any `SignalingControlPlane`, an MDS connector or a vanilla control plane.
