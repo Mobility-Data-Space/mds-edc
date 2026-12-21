@@ -1,6 +1,6 @@
 [versions]
 assertj = "3.27.7"
-awaitility = "4.4.0"
+awaitility = "4.4.1"
 aws = "2.61.3"
 bouncycastle = "1.87"
 dataplane-sdk = "1.4.0"
