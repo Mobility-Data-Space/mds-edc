@@ -120,7 +120,10 @@ public interface MdsParticipantFactory {
                 "edc.sql.schema.autocreate", "false",
                 "edc.encryption.strict", "false",
                 "edc.iam.accesstoken.jti.validation", "true",
-                "edc.did.resolver.cache.expiry", "0" // tests can rotate keys under the same DIDs, don't serve stale DID documents
+                "edc.did.resolver.cache.expiry", "0", // tests can rotate keys under the same DIDs, don't serve stale DID documents
+                // present VCDM 2.0 credentials as plain VP JWTs (VC-JOSE-COSE), as the DCP TCK expects, instead of an
+                // EnvelopedVerifiablePresentation: the EDC verifier accepts both
+                "edc.iam.presentation.vcdm20.plain.enabled", "true"
         ));
     }
 
