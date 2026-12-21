@@ -58,9 +58,15 @@ caller id:
 | Data plane    | the data plane id (`edc.component.id`)                 | `edc.dataplane.signaling.oauth2.tokenexchange.subjecttokenpath`  |
 | Control plane | the control plane id (`controlplaneId` of its registration) | `edc.dps.oauth2.tokenexchange.subjecttokenpath` on the control plane |
 
-The operator puts the broker token endpoint, issuer and JWKS, the control plane resource and the audience in the
-[data plane registration](#register-the-data-plane-on-the-control-plane). The control plane has to be configured with the scope it requests
-(`edc.dps.oauth2.tokenexchange.scope`), as it requires the tokens to carry one, and with its workload credential.
+The data plane sends the broker token endpoint, issuer and JWKS, the control plane resource and the audience to the
+control plane with the registration. The control plane has to be configured with the scope it requests
+(`edc.dps.oauth2.tokenexchange.scope`), as it requires the tokens to carry one, with its workload credential, and with
+the broker itself: `edc.dps.oauth2.tokenexchange.endpoint`, `.issuer` and `.jwksuri`, that have to be the same values as
+the data plane `edc.dataplane.signaling.oauth2.tokenexchange.url`, `.issuer` and `.jwks.url`, otherwise the control
+plane rejects the registration. The control plane requests its tokens for the resource
+`edc.dps.oauth2.tokenexchange.resource`, a template whose `{participantContextId}` placeholder (the default value) is
+replaced by the participant context the data plane is registered for: `edc.dataplane.controlplane.id` has to be that
+resource, otherwise the registration is rejected too.
 
 The data plane checks the `iss` claim of the control plane tokens against `edc.dataplane.signaling.oauth2.issuer`, and
 `aud` against `edc.dataplane.signaling.oauth2.audience`, that defaults to the broker-wide audience
@@ -279,7 +285,9 @@ edc.dataplane.signaling.oauth2.tokenexchange.scope = mds-data-plane-signaling
 edc.dataplane.signaling.oauth2.tokenexchange.audience = edcv
 edc.dataplane.signaling.oauth2.tokenexchange.subjecttokenpath = /var/run/secrets/jwtlet/token
 
-# Control plane management API, called by the observer
+# Control plane: its id is the resource its signaling tokens speak for, by default its participant context id
+edc.dataplane.controlplane.id = my_control_plane_participant_context_id
+edc.dataplane.controlplane.signaling.url = http://my-control-plane:8186/api/signaling
 edc.dataplane.controlplane.management.url = http://my-control-plane:8182/api/management
 
 # Control plane participant context: switches the observer to the management API v5
@@ -338,6 +346,11 @@ edc.postgresql.migration.schema = mds_edc_schema
 | `edc.dataplane.signaling.oauth2.tokenexchange.scope`                   | yes      | Scope requested to jwtlet for the data plane signaling tokens, granted to the data plane ServiceAccount for the data plane id. |
 | `edc.dataplane.signaling.oauth2.tokenexchange.audience`                | no       | Audience requested to jwtlet by both sides: its `token.audience`, or one of the `audiences` of the resource mapping. Defaults to `edcv`. |
 | `edc.dataplane.signaling.oauth2.tokenexchange.subjecttokenpath`        | no       | File of the ServiceAccount token projected with the jwtlet `token.client_audience`. Defaults to `/var/run/secrets/kubernetes.io/serviceaccount/token`. |
+<<<<<<< HEAD
+=======
+| `edc.dataplane.controlplane.id`                                        | yes      | Control plane id, the resource the control plane signaling tokens speak for: the control plane `edc.dps.oauth2.tokenexchange.resource` resolved for the participant context, by default the participant context id. |
+| `edc.dataplane.controlplane.signaling.url`                             | yes      | Base URL of the control plane signaling API. |
+>>>>>>> 11a2a1c (fix tests)
 | `edc.dataplane.controlplane.management.url`                            | yes      | Base URL of the control plane management API, without version: the observer calls `<url>/v5/participants/<participant context id>/...`. |
 | `edc.dataplane.controlplane.participant.context.id`                    | yes      | Participant context the data plane acts for on the control plane. The observer ignores the events of the other participant contexts. |
 | `edc.dataplane.controlplane.management.tokenexchange.url`              | yes      | Token endpoint of jwtlet (`/token` on its token exchange port). |
@@ -366,7 +379,17 @@ The vault folder has to hold, under these aliases:
 
 The control plane needs the `data-plane-signaling-oauth2-token-exchange` module (in the EDC control plane BOM) with
 `edc.dps.oauth2.tokenexchange.scope` (the scope of its signaling tokens, granted to its ServiceAccount for the control
-plane id) and `edc.dps.oauth2.tokenexchange.subjecttokenpath`.
+plane id), `edc.dps.oauth2.tokenexchange.subjecttokenpath`, and the broker, with the same values as the data plane:
+
+```properties
+edc.dps.oauth2.tokenexchange.endpoint = http://jwtlet.my-namespace.svc.cluster.local:8080/token
+edc.dps.oauth2.tokenexchange.issuer = http://jwtlet.my-namespace.svc.cluster.local:8080
+edc.dps.oauth2.tokenexchange.jwksuri = http://jwtlet.my-namespace.svc.cluster.local:8080/.well-known/jwks.json
+```
+
+The control plane id (`edc.dataplane.controlplane.id`) has to be the resource the control plane requests,
+`edc.dps.oauth2.tokenexchange.resource` with `{participantContextId}` replaced by the participant context of the data
+plane: with the default template, the participant context id itself.
 
 The operator registers the control plane on the data plane with a jwtlet token: it exchanges its ServiceAccount token
 for the `web.http.management.auth.dac.audience` audience, and sends it as `Authorization: Bearer <token>` instead of the

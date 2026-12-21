@@ -94,7 +94,11 @@ public class MdsDataPlane implements BeforeAllCallback, AfterAllCallback {
         tokenExchange = true;
         controlPlane.configurationProvider(() -> ConfigFactory.fromMap(Map.of(
                 "edc.dps.oauth2.tokenexchange.subjecttokenpath", authorizationServer.workloadCredentialFile(controlPlane.getId()).toString(),
-                "edc.dps.oauth2.tokenexchange.scope", "signaling"
+                "edc.dps.oauth2.tokenexchange.scope", "signaling",
+                // the control plane accepts only data plane registrations that name its own broker
+                "edc.dps.oauth2.tokenexchange.endpoint", authorizationServer.tokenUrl(),
+                "edc.dps.oauth2.tokenexchange.issuer", authorizationServer.tokenUrl(),
+                "edc.dps.oauth2.tokenexchange.jwksuri", authorizationServer.jwksUrl()
         )));
         return this;
     }
