@@ -5,6 +5,7 @@ plugins {
 dependencies {
     testImplementation(libs.edc.boot.lib)
     testImplementation(libs.edc.junit)
+    testImplementation(testFixtures(libs.edc.core.lib))
     testImplementation(testFixtures(libs.edc.management.api.test.fixtures))
 
     testImplementation(libs.assertj)

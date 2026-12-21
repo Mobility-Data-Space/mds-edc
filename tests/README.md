@@ -7,6 +7,7 @@
 ./gradlew slowTests -Ptags=dcp         # DCP suites, embedded runtimes
 ./gradlew slowTests -Ptags=docker      # DAPS and DCP suites against the Docker images, and the images' boot
 ./gradlew slowTests -Ptags=tck         # DSP and DCP TCK
+./gradlew slowTests -Ptags=vanilla-edc # interoperability with a vanilla EDC control plane
 ```
 
 ## Runtimes
@@ -44,3 +45,11 @@ Some tests reach into the runtime, so they need it embedded:
 - the in-memory launcher tests, whose vault can't be seeded from outside the runtime
 - `PoliciesTest`, which calls the policy engine directly
 - `DcpTckTest`, which writes straight into the wallet's credential request store
+
+## Vanilla EDC
+
+`VanillaControlPlane` runs the upstream control plane image (`ghcr.io/eclipse-edc/controlplane`, pinned in
+`src/test/resources/vanilla-edc/Dockerfile`) with no MDS extension, configured only through its settings and its
+Management API v5, as another participant of the dataspace would do. It is a virtual control plane hosting a single
+participant context, that uses DCP with the MDS wallet and issuer. The `vanilla-edc` tests verify that an MDS connector
+interoperates with it.
