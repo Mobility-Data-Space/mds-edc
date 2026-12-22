@@ -52,7 +52,8 @@ Some tests reach into the runtime, so they need it embedded:
 `src/test/resources/vanilla-edc/Dockerfile`) with no MDS extension, configured only through its settings and its
 Management API v5, as another participant of the dataspace would do. It is a virtual control plane hosting a single
 participant context, that uses DCP with the MDS wallet and issuer. The `vanilla-edc` tests verify that an MDS connector
-interoperates with it.
+interoperates with it, each of them as consumer and as provider. `VanillaControlPlane.asCounterParty()` lets an
+`MdsParticipant` address it in its catalog, negotiation and transfer requests.
 
 The image has no data plane: an `MdsDataPlane` (the `data-plane-standalone` launcher) is registered on it through the
 Management API v5, and runs its side of the transfers over the Data Plane Signaling API. A `MdsDataPlane` works with

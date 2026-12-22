@@ -32,8 +32,8 @@ import static org.eclipse.edc.util.io.Ports.getFreePort;
  * A standalone data plane ({@code data-plane-standalone} launcher) of a control plane, an MDS connector or a vanilla EDC
  * one. At boot it gets registered on the control plane, and the control plane on it, as an operator would do: the
  * control plane must be booted before. It shares the control plane's vault folder, as the components of
- * a connector do, so the secrets stored through the participant (e.g. the data sources' credentials, the transfer
- * proxy keys) are available to it, and its own database.
+ * a connector do, so the secrets stored through the participant (e.g. the data sources' credentials) are available to
+ * it, and its own database. The keys of the EDR tokens it issues are its own: a vanilla control plane has none.
  */
 public class MdsDataPlane implements BeforeAllCallback, AfterAllCallback {
 
@@ -142,6 +142,9 @@ public class MdsDataPlane implements BeforeAllCallback, AfterAllCallback {
         var vaultFolder = controlPlane.getName();
         var controlPlaneClientSecret = authorizationServer.registerClient(controlPlane.getParticipantContextId(), name);
         vault.storeSecret(vaultFolder, name + "-signaling-client-secret", authorizationServer.registerClient(name, controlPlane.getParticipantContextId()));
+        var edrTokenKeyPair = Crypto.generateKeyPair();
+        vault.storeSecret(vaultFolder, name + "-edr-private-key", Crypto.encode(edrTokenKeyPair.getPrivate()));
+        vault.storeSecret(vaultFolder, name + "-edr-public-key", Crypto.encode(edrTokenKeyPair.getPublic()));
 
         runtime = MdsParticipantFactory.vaultPostgresqlRuntime(type, name, "data-plane-standalone")
                 .configurationProvider(() -> vault.getConfig(vaultFolder))
@@ -159,8 +162,8 @@ public class MdsDataPlane implements BeforeAllCallback, AfterAllCallback {
                         entry("web.http.public.path", "/public"),
                         entry("web.http.public.port", getFreePort() + ""),
                         entry("edc.core.retry.retries.max", "0"),
-                        entry("edc.transfer.proxy.token.verifier.publickey.alias", "public-key-alias"),
-                        entry("edc.transfer.proxy.token.signer.privatekey.alias", "private-key-alias"),
+                        entry("edc.transfer.proxy.token.verifier.publickey.alias", name + "-edr-public-key"),
+                        entry("edc.transfer.proxy.token.signer.privatekey.alias", name + "-edr-private-key"),
                         entry("edc.dataplane.signaling.oauth2.jwks.url", authorizationServer.jwksUrl()),
                         entry("edc.dataplane.signaling.oauth2.issuer", authorizationServer.tokenUrl())
                 )))
