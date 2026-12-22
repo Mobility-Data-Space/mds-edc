@@ -2,9 +2,11 @@ package eu.dataspace.connector.tests.feature;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
+import eu.dataspace.connector.tests.Connector;
 import eu.dataspace.connector.tests.MdsDataPlane;
 import eu.dataspace.connector.tests.MdsParticipant;
 import eu.dataspace.connector.tests.MdsParticipantFactory;
+import eu.dataspace.connector.tests.VanillaControlPlane;
 import eu.dataspace.connector.tests.Wallet;
 import eu.dataspace.connector.tests.extensions.IssuerExtension;
 import eu.dataspace.connector.tests.extensions.PostgresqlExtension;
@@ -17,24 +19,29 @@ import eu.dataspace.connector.tests.tags.DataPlaneStandaloneDockerTest;
 import eu.dataspace.connector.tests.tags.DataPlaneStandaloneTest;
 import eu.dataspace.connector.tests.tags.DcpTest;
 import eu.dataspace.connector.tests.tags.DockerTest;
+import eu.dataspace.connector.tests.tags.VanillaEdcTest;
+import jakarta.json.JsonValue;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.params.ParameterizedClass;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.ok;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
-import static jakarta.json.Json.createObjectBuilder;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.eclipse.edc.connector.controlplane.transfer.spi.types.TransferProcessStates.COMPLETED;
-import static org.eclipse.edc.jsonld.spi.JsonLdKeywords.TYPE;
 import static org.eclipse.edc.spi.constants.CoreConstants.EDC_NAMESPACE;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.eclipse.edc.util.io.Ports.getFreePort;
 
 public class S3DataSinkTest {
@@ -66,7 +73,7 @@ public class S3DataSinkTest {
         private static final MdsParticipant CONSUMER = MdsParticipantFactory.hashicorpVault("consumer", VAULT_EXTENSION, DAPS_EXTENSION, POSTGRES_EXTENSION);
 
         protected DapsSetup() {
-            super(PROVIDER, CONSUMER, CONSUMER_S3);
+            super(Connector.of(PROVIDER), Connector.of(CONSUMER), CONSUMER_S3);
         }
     }
 
@@ -111,7 +118,7 @@ public class S3DataSinkTest {
         private static final MdsParticipant CONSUMER = MdsParticipantFactory.hashicorpVaultDcp("consumer", VAULT_EXTENSION, POSTGRES_EXTENSION, IDENTITY_HUB, ISSUER.did());
 
         protected DcpSetup() {
-            super(PROVIDER, CONSUMER, CONSUMER_S3);
+            super(Connector.of(PROVIDER), Connector.of(CONSUMER), CONSUMER_S3);
         }
 
         @BeforeAll
@@ -181,7 +188,7 @@ public class S3DataSinkTest {
         private static final MdsDataPlane CONSUMER_DATA_PLANE = new MdsDataPlane("consumer_dataplane", CONSUMER, VAULT_EXTENSION, POSTGRES_EXTENSION, AUTHORIZATION_SERVER);
 
         protected DcpStandaloneDataPlaneSetup() {
-            super(PROVIDER, CONSUMER, CONSUMER_S3);
+            super(Connector.of(PROVIDER), Connector.of(CONSUMER), CONSUMER_S3);
         }
 
         @BeforeAll
@@ -204,13 +211,80 @@ public class S3DataSinkTest {
     class DcpStandaloneDataPlaneDocker extends DcpStandaloneDataPlaneSetup {
     }
 
+    /**
+     * An MDS connector and a vanilla EDC control plane (see {@link VanillaControlPlane}), whose transfers are run by an
+     * MDS standalone data plane registered on it. The scenarios run with the vanilla connector as provider and as
+     * consumer, in the same environment.
+     */
+    @VanillaEdcTest
+    @Nested
+    @ParameterizedClass(name = "{0} provider, {1} consumer")
+    @MethodSource("directions")
+    class Vanilla extends Tests {
+
+        @RegisterExtension
+        @Order(0)
+        private static final VaultExtension VAULT_EXTENSION = new VaultExtension();
+
+        @RegisterExtension
+        @Order(0)
+        private static final PostgresqlExtension POSTGRES_EXTENSION = new PostgresqlExtension("issuer", "wallet", "mds", "vanilla_dataplane");
+
+        @RegisterExtension
+        @Order(1)
+        private static final IssuerExtension ISSUER = new IssuerExtension(POSTGRES_EXTENSION, VAULT_EXTENSION);
+
+        @RegisterExtension
+        @Order(1)
+        private static final SignalingAuthorizationServerExtension AUTHORIZATION_SERVER = new SignalingAuthorizationServerExtension();
+
+        @RegisterExtension
+        @Order(2)
+        private static final Wallet IDENTITY_HUB = MdsParticipantFactory.wallet(POSTGRES_EXTENSION, VAULT_EXTENSION, "mds", "vanilla");
+
+        @RegisterExtension
+        @Order(3)
+        private static final S3Extension CONSUMER_S3 = new S3Extension();
+
+        @RegisterExtension
+        @Order(4)
+        private static final MdsParticipant MDS = MdsParticipantFactory.hashicorpVaultDcp("mds", VAULT_EXTENSION, POSTGRES_EXTENSION, IDENTITY_HUB, ISSUER.did());
+
+        @RegisterExtension
+        @Order(4)
+        private static final VanillaControlPlane VANILLA = new VanillaControlPlane("vanilla", VAULT_EXTENSION, IDENTITY_HUB, ISSUER.did());
+
+        @RegisterExtension
+        @Order(5)
+        private static final MdsDataPlane VANILLA_DATA_PLANE = new MdsDataPlane("vanilla_dataplane", VANILLA, VAULT_EXTENSION, POSTGRES_EXTENSION, AUTHORIZATION_SERVER);
+
+        Vanilla(Connector provider, Connector consumer) {
+            super(provider, consumer, CONSUMER_S3);
+        }
+
+        static Stream<Arguments> directions() {
+            var mds = Connector.of(MDS);
+            var vanilla = Connector.of(VANILLA);
+            return Stream.of(arguments(vanilla, mds), arguments(mds, vanilla));
+        }
+
+        @BeforeAll
+        static void setUp() {
+            ISSUER.registerAttestationAndCredentialDefinition();
+            ISSUER.registerHolder(MDS.getId(), MDS.getName());
+            ISSUER.registerHolder(VANILLA.getId(), VANILLA.getName());
+            IDENTITY_HUB.requestCredentialIssuance(MDS.getId(), ISSUER.did().get());
+            IDENTITY_HUB.requestCredentialIssuance(VANILLA.getId(), ISSUER.did().get());
+        }
+    }
+
     abstract static class Tests {
 
-        private final MdsParticipant provider;
-        private final MdsParticipant consumer;
+        private final Connector provider;
+        private final Connector consumer;
         private final S3Extension consumerS3;
 
-        protected Tests(MdsParticipant provider, MdsParticipant consumer, S3Extension consumerS3) {
+        protected Tests(Connector provider, Connector consumer, S3Extension consumerS3) {
             this.provider = provider;
             this.consumer = consumer;
             this.consumerS3 = consumerS3;
@@ -234,21 +308,17 @@ public class S3DataSinkTest {
             var assetId = provider.createOffer(dataAddressProperties);
             var objectName = UUID.randomUUID().toString();
 
-            var transferProcessId = consumer.requestAssetFrom(assetId, provider)
-                    .withTransferType("HttpData-PUSH")
-                    .withDestination(createObjectBuilder()
-                            .add(TYPE, EDC_NAMESPACE + "DataAddress")
-                            .add(EDC_NAMESPACE + "accessKeyId", userAccessKey.accessKeyId())
-                            .add(EDC_NAMESPACE + "secretAccessKey", userAccessKey.secretAccessKey())
-                            .add(EDC_NAMESPACE + "type", "AmazonS3")
-                            .add(EDC_NAMESPACE + "endpointOverride", consumerS3.getEndpoint().toString())
-                            .add(EDC_NAMESPACE + "region", "eu-central-1")
-                            .add(EDC_NAMESPACE + "bucketName", bucketName)
-                            .add(EDC_NAMESPACE + "objectName", objectName)
-                            .build())
-                    .execute();
+            var transferProcessId = consumer.requestAsset(provider, assetId, "HttpData-PUSH", Map.of(
+                    EDC_NAMESPACE + "accessKeyId", userAccessKey.accessKeyId(),
+                    EDC_NAMESPACE + "secretAccessKey", userAccessKey.secretAccessKey(),
+                    EDC_NAMESPACE + "type", "AmazonS3",
+                    EDC_NAMESPACE + "endpointOverride", consumerS3.getEndpoint().toString(),
+                    EDC_NAMESPACE + "region", "eu-central-1",
+                    EDC_NAMESPACE + "bucketName", bucketName,
+                    EDC_NAMESPACE + "objectName", objectName
+            ), JsonValue.EMPTY_JSON_ARRAY);
 
-            consumer.awaitTransferToBeInState(transferProcessId, COMPLETED);
+            consumer.awaitTransfer(transferProcessId, COMPLETED);
 
             await().untilAsserted(() -> {
                 var body = consumerS3.getS3Client().getObject(b -> b.bucket(bucketName).key(objectName)).readAllBytes();

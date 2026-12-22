@@ -57,4 +57,12 @@ public interface Connector {
     }
 
     void awaitTransfer(String transferProcessId, TransferProcessStates state);
+
+    /**
+     * The id of the transfer process of this connector that is correlated (DSP process id) to the counter party one,
+     * e.g. the provider transfer process of a consumer one.
+     */
+    String correlatedTransferId(String counterPartyTransferProcessId);
+
+    void terminateTransfer(String transferProcessId);
 }

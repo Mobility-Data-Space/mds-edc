@@ -6,6 +6,7 @@ import org.eclipse.edc.connector.controlplane.test.system.utils.client.api.model
 import org.eclipse.edc.connector.controlplane.test.system.utils.client.api.model.PermissionDto;
 import org.eclipse.edc.connector.controlplane.test.system.utils.client.api.model.PolicyDefinitionDto;
 import org.eclipse.edc.connector.controlplane.test.system.utils.client.api.model.PolicyDto;
+import org.eclipse.edc.connector.controlplane.test.system.utils.client.api.model.TransferProcessDto;
 import org.eclipse.edc.connector.controlplane.transfer.spi.types.TransferProcessStates;
 
 import java.util.List;
@@ -92,6 +93,35 @@ record VanillaConnector(VanillaControlPlane controlPlane) implements Connector {
     @Override
     public void awaitTransfer(String transferProcessId, TransferProcessStates state) {
         controlPlane.client().waitTransferInState(controlPlane.getParticipantContextId(), transferProcessId, state);
+    }
+
+    @Override
+    public String correlatedTransferId(String counterPartyTransferProcessId) {
+        var context = controlPlane.getParticipantContextId();
+        var query = createObjectBuilder()
+                .add("@context", createArrayBuilder().add("https://w3id.org/edc/connector/management/v2"))
+                .add("@type", "QuerySpec")
+                .add("filterExpression", createArrayBuilder().add(createObjectBuilder()
+                        .add("@type", "Criterion")
+                        .add("operandLeft", "correlationId")
+                        .add("operator", "=")
+                        .add("operandRight", counterPartyTransferProcessId)))
+                .build();
+        var transferProcesses = controlPlane.client().baseManagementRequest(context)
+                .contentType(JSON)
+                .body(query.toString())
+                .post("/v5/participants/{participantContextId}/transferprocesses/request", context)
+                .then()
+                .log().ifValidationFails()
+                .statusCode(200)
+                .extract().as(TransferProcessDto[].class);
+
+        return assertThat(transferProcesses).singleElement().actual().getId();
+    }
+
+    @Override
+    public void terminateTransfer(String transferProcessId) {
+        controlPlane.client().transfers().terminateTransfer(controlPlane.getParticipantContextId(), transferProcessId, "terminated by the test");
     }
 
     @Override

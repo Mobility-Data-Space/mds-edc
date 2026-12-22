@@ -1,6 +1,7 @@
 package eu.dataspace.connector.tests;
 
 import jakarta.json.JsonArray;
+import jakarta.json.JsonValue;
 import org.eclipse.edc.connector.controlplane.test.system.utils.Participant;
 import org.eclipse.edc.connector.controlplane.transfer.spi.types.TransferProcessStates;
 
@@ -54,6 +55,21 @@ record MdsConnector(MdsParticipant participant) implements Connector {
     @Override
     public void awaitTransfer(String transferProcessId, TransferProcessStates state) {
         participant.awaitTransferToBeInState(transferProcessId, state);
+    }
+
+    @Override
+    public String correlatedTransferId(String counterPartyTransferProcessId) {
+        return participant.getTransferProcesses().stream()
+                .map(JsonValue::asJsonObject)
+                .filter(transfer -> counterPartyTransferProcessId.equals(transfer.getString("correlationId")))
+                .map(transfer -> transfer.getString("@id"))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    @Override
+    public void terminateTransfer(String transferProcessId) {
+        participant.terminateTransfer(transferProcessId);
     }
 
     @Override
