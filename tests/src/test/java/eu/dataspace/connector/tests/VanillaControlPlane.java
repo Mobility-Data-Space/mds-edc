@@ -55,7 +55,7 @@ public class VanillaControlPlane implements SignalingControlPlane, BeforeAllCall
     private final LazySupplier<URI> managementEndpoint = new LazySupplier<>(() -> URI.create("http://localhost:" + getFreePort() + "/management"));
     private final LazySupplier<URI> protocolEndpoint = new LazySupplier<>(() -> URI.create("http://localhost:" + getFreePort() + "/protocol"));
     private final LazySupplier<URI> signalingEndpoint = new LazySupplier<>(() -> URI.create("http://localhost:" + getFreePort() + "/signaling"));
-    private final WireMockServer authorizationServer = new WireMockServer(options().dynamicPort());
+    private WireMockServer authorizationServer;
     private GenericContainer<?> container;
     private ManagementApiClientV5 client;
 
@@ -70,6 +70,7 @@ public class VanillaControlPlane implements SignalingControlPlane, BeforeAllCall
     @Override
     public void beforeAll(ExtensionContext context) {
         var signingKey = generateSigningKey();
+        authorizationServer = new WireMockServer(options().dynamicPort());
         authorizationServer.stubFor(get(urlPathEqualTo("/.well-known/jwks"))
                 .willReturn(okJson(new JWKSet(signingKey.toPublicJWK()).toString())));
         authorizationServer.start();
@@ -94,7 +95,9 @@ public class VanillaControlPlane implements SignalingControlPlane, BeforeAllCall
         if (container != null) {
             container.stop();
         }
-        authorizationServer.stop();
+        if (authorizationServer != null) {
+            authorizationServer.stop();
+        }
     }
 
     public ManagementApiClientV5 client() {
@@ -114,6 +117,13 @@ public class VanillaControlPlane implements SignalingControlPlane, BeforeAllCall
     @Override
     public String getParticipantContextId() {
         return participantContextId;
+    }
+
+    /**
+     * Stores a secret in the vault folder of the control plane, that its data planes share.
+     */
+    public void storeSecret(String key, String value) {
+        vault.storeSecret(name, key, value);
     }
 
     /**
