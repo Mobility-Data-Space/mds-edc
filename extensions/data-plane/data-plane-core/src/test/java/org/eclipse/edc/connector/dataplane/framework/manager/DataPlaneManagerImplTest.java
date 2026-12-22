@@ -323,7 +323,7 @@ class DataPlaneManagerImplTest {
         }
 
         @Test
-        void shouldTransitionToNotified_whenNoResourceDefinitionsGenerated() {
+        void shouldTransitionToProvisioned_whenNoResourceDefinitionsGenerated() {
             var newDestination = DataAddress.Builder.newInstance().type("type").build();
             var request = DataFlowProvisionMessage.Builder.newInstance()
                     .processId("1")
@@ -337,7 +337,7 @@ class DataPlaneManagerImplTest {
             var captor = ArgumentCaptor.forClass(DataFlow.class);
             verify(store).save(captor.capture());
             var storedDataFlow = captor.getValue();
-            assertThat(storedDataFlow.getState()).isEqualTo(NOTIFIED.code());
+            assertThat(storedDataFlow.getState()).isEqualTo(PROVISIONED.code());
             assertThat(storedDataFlow.getResourceDefinitions()).isEmpty();
         }
     }
@@ -564,7 +564,7 @@ class DataPlaneManagerImplTest {
 
         @Test
         void shouldTransitionConsumerFlowToStarted() {
-            var dataFlow = consumerDataFlowBuilder().state(NOTIFIED.code()).build();
+            var dataFlow = consumerDataFlowBuilder().state(PROVISIONED.code()).build();
             when(store.findByIdAndLease("dataFlowId")).thenReturn(StoreResult.success(dataFlow));
 
             var result = manager.started("dataFlowId");
@@ -600,19 +600,19 @@ class DataPlaneManagerImplTest {
     class CompletedNotification {
 
         @Test
-        void shouldTransitionConsumerFlowToCompleted() {
+        void shouldTransitionConsumerFlowToNotified() {
             var dataFlow = consumerDataFlowBuilder().state(STARTED.code()).build();
             when(store.findByIdAndLease("dataFlowId")).thenReturn(StoreResult.success(dataFlow));
 
             var result = manager.completed("dataFlowId");
 
             assertThat(result).isSucceeded();
-            verify(store).save(argThat(d -> d.getState() == COMPLETED.code()));
-            verifyNoInteractions(transferService, endpointDataReferenceServiceRegistry);
+            verify(store).save(argThat(d -> d.getState() == NOTIFIED.code()));
+            verifyNoInteractions(transferService, endpointDataReferenceServiceRegistry, transferProcessApiClient);
         }
 
         @Test
-        void shouldRevokeEdrAndTransitionProviderPullFlowToCompleted() {
+        void shouldRevokeEdrAndTransitionProviderPullFlowToNotified() {
             var dataFlow = dataFlowBuilder().state(STARTED.code()).transferType(new TransferType("DestinationType", PULL)).build();
             when(store.findByIdAndLease("dataFlowId")).thenReturn(StoreResult.success(dataFlow));
             when(endpointDataReferenceServiceRegistry.revoke(dataFlow, null)).thenReturn(ServiceResult.success());
@@ -621,11 +621,12 @@ class DataPlaneManagerImplTest {
 
             assertThat(result).isSucceeded();
             verify(endpointDataReferenceServiceRegistry).revoke(dataFlow, null);
-            verify(store).save(argThat(d -> d.getState() == COMPLETED.code()));
+            verify(store).save(argThat(d -> d.getState() == NOTIFIED.code()));
+            verifyNoInteractions(transferProcessApiClient);
         }
 
         @Test
-        void shouldTerminateTransferAndTransitionProviderPushFlowToCompleted() {
+        void shouldTerminateTransferAndTransitionProviderPushFlowToNotified() {
             var dataFlow = dataFlowBuilder().state(STARTED.code()).build();
             when(store.findByIdAndLease("dataFlowId")).thenReturn(StoreResult.success(dataFlow));
             when(transferService.terminate(any())).thenReturn(StreamResult.success());
@@ -634,19 +635,44 @@ class DataPlaneManagerImplTest {
 
             assertThat(result).isSucceeded();
             verify(transferService).terminate(dataFlow);
-            verify(store).save(argThat(d -> d.getState() == COMPLETED.code()));
+            verify(store).save(argThat(d -> d.getState() == NOTIFIED.code()));
+            verifyNoInteractions(transferProcessApiClient);
         }
 
         @Test
-        void shouldDoNothing_whenAlreadyCompleted() {
+        void shouldTransitionToDeprovisioning_whenFlowHasProvisionedResources() {
+            var resource = ProvisionResource.Builder.newInstance().flowId("dataFlowId").state(ProvisionResourceStates.PROVISIONED.code()).build();
+            var dataFlow = consumerDataFlowBuilder().state(STARTED.code()).resourceDefinitions(List.of(resource)).build();
+            when(store.findByIdAndLease("dataFlowId")).thenReturn(StoreResult.success(dataFlow));
+
+            var result = manager.completed("dataFlowId");
+
+            assertThat(result).isSucceeded();
+            verify(store).save(argThat(d -> d.getState() == DEPROVISIONING.code()));
+        }
+
+        @Test
+        void shouldNotNotifyControlPlane_whenFlowCompletedByItself() {
             var dataFlow = dataFlowBuilder().state(COMPLETED.code()).build();
             when(store.findByIdAndLease("dataFlowId")).thenReturn(StoreResult.success(dataFlow));
 
             var result = manager.completed("dataFlowId");
 
             assertThat(result).isSucceeded();
-            verify(store).save(argThat(d -> d.getState() == COMPLETED.code()));
-            verifyNoInteractions(transferService, endpointDataReferenceServiceRegistry);
+            verify(store).save(argThat(d -> d.getState() == NOTIFIED.code()));
+            verifyNoInteractions(transferService, endpointDataReferenceServiceRegistry, transferProcessApiClient);
+        }
+
+        @Test
+        void shouldDoNothing_whenAlreadyNotified() {
+            var dataFlow = dataFlowBuilder().state(NOTIFIED.code()).build();
+            when(store.findByIdAndLease("dataFlowId")).thenReturn(StoreResult.success(dataFlow));
+
+            var result = manager.completed("dataFlowId");
+
+            assertThat(result).isSucceeded();
+            verify(store).save(argThat(d -> d.getState() == NOTIFIED.code()));
+            verifyNoInteractions(transferService, endpointDataReferenceServiceRegistry, transferProcessApiClient);
         }
 
         @Test

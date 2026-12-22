@@ -3,9 +3,11 @@ package eu.dataspace.connector.tests;
 import eu.dataspace.connector.tests.extensions.PostgresqlExtension;
 import eu.dataspace.connector.tests.extensions.SignalingAuthorizationServerExtension;
 import eu.dataspace.connector.tests.extensions.VaultExtension;
+import eu.dataspace.connector.tests.runtime.EmbeddedTestRuntime;
 import eu.dataspace.connector.tests.runtime.RuntimeType;
 import eu.dataspace.connector.tests.runtime.TestRuntime;
 import org.eclipse.edc.junit.utils.LazySupplier;
+import org.eclipse.edc.spi.system.ServiceExtension;
 import org.eclipse.edc.spi.system.configuration.Config;
 import org.eclipse.edc.spi.system.configuration.ConfigFactory;
 import org.eclipse.edc.util.io.Ports;
@@ -17,6 +19,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -85,6 +88,15 @@ public class MdsDataPlane implements BeforeAllCallback, AfterAllCallback {
             runtime.shutdown();
             runtime = null;
         }
+    }
+
+    /**
+     * Method that can be overridden to define custom extensions to be loaded at runtime
+     *
+     * @return custom extensions to be loaded
+     */
+    public List<ServiceExtension> additionalExtensions() {
+        return Collections.emptyList();
     }
 
     /**
@@ -184,6 +196,13 @@ public class MdsDataPlane implements BeforeAllCallback, AfterAllCallback {
                 )));
         configurationProviders.forEach(runtime::configurationProvider);
         systemProperties.forEach(runtime::systemProperties);
+        var extensions = additionalExtensions();
+        if (!extensions.isEmpty()) {
+            if (!(runtime instanceof EmbeddedTestRuntime embedded)) {
+                throw new IllegalStateException("Extensions can be added only to a data plane that runs embedded");
+            }
+            extensions.forEach(extension -> embedded.registerSystemExtension(ServiceExtension.class, extension));
+        }
 
         runtime.boot();
 

@@ -157,8 +157,8 @@ public final class SdkDataFlowMapper {
     }
 
     /**
-     * Maps a framework {@link DataFlowStates} onto the SDK state. The framework {@code NOTIFIED} state is reached by a
-     * consumer flow that has nothing to provision, and by a provider flow whose completion has been notified.
+     * Maps a framework {@link DataFlowStates} onto the SDK state. A consumer flow is prepared once its resources, if
+     * any, are provisioned, a flow is {@code NOTIFIED} once its completion is known to the control plane.
      */
     public static DataFlow.State toSdkState(DataFlowStates state, DataFlow.Type type) {
         if (state == null) {
@@ -168,10 +168,9 @@ public final class SdkDataFlowMapper {
         return switch (state) {
             case PROVISIONING, PROVISION_REQUESTED, PROVISION_NOTIFYING -> consumer ? DataFlow.State.PREPARING : DataFlow.State.STARTING;
             case PROVISIONED -> consumer ? DataFlow.State.PREPARED : DataFlow.State.STARTING;
-            case NOTIFIED -> consumer ? DataFlow.State.PREPARED : DataFlow.State.COMPLETED;
             case RECEIVED, STARTED -> DataFlow.State.STARTED;
             case SUSPENDED -> DataFlow.State.SUSPENDED;
-            case COMPLETED -> DataFlow.State.COMPLETED;
+            case COMPLETED, NOTIFIED -> DataFlow.State.COMPLETED;
             case TERMINATED, FAILED, DEPROVISIONING, DEPROVISION_REQUESTED, DEPROVISIONED, DEPROVISION_FAILED -> DataFlow.State.TERMINATED;
         };
     }

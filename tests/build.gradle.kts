@@ -5,6 +5,7 @@ plugins {
 dependencies {
     testImplementation(libs.edc.boot.lib)
     testImplementation(libs.edc.junit)
+    testImplementation(project(":extensions:data-plane:data-plane-spi"))
     testImplementation(testFixtures(libs.edc.core.lib))
     testImplementation(testFixtures(libs.edc.management.api.test.fixtures))
 

@@ -90,10 +90,11 @@ public interface DataPlaneManager extends StateEntityManager {
     StatusResult<Void> started(String dataFlowId);
 
     /**
-     * Mark a consumer data flow as completed, as notified by the control plane once the transfer is over.
+     * Mark a data flow as completed, as notified by the control plane once the transfer is over: its transfer gets
+     * stopped and, as the control plane already knows, no completion is notified back to it.
      *
      * @param dataFlowId the data flow id.
-     * @return success if the data flow is completed, failed otherwise (e.g. it is not a consumer one).
+     * @return success if the data flow is completed, failed otherwise (e.g. its transfer cannot be stopped).
      */
     StatusResult<Void> completed(String dataFlowId);
 

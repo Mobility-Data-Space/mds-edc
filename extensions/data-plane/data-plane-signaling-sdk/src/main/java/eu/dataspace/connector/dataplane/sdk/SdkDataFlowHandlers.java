@@ -1,5 +1,6 @@
 package eu.dataspace.connector.dataplane.sdk;
 
+import jakarta.ws.rs.BadRequestException;
 import org.eclipse.dataplane.domain.Result;
 import org.eclipse.dataplane.domain.dataflow.DataFlow;
 import org.eclipse.edc.connector.dataplane.spi.manager.DataPlaneManager;
@@ -28,7 +29,7 @@ public class SdkDataFlowHandlers {
     public Result<DataFlow> onPrepare(DataFlow dataFlow) {
         var message = SdkDataFlowMapper.toProvisionMessage(dataFlow);
         if (message.failed()) {
-            return failure("Cannot prepare DataFlow %s: %s".formatted(dataFlow.getId(), message.getFailureDetail()));
+            return badRequest("Cannot prepare DataFlow %s: %s".formatted(dataFlow.getId(), message.getFailureDetail()));
         }
 
         return toResult(dataPlaneManager.get().provision(message.getContent()))
@@ -45,7 +46,7 @@ public class SdkDataFlowHandlers {
     public Result<DataFlow> onStart(DataFlow dataFlow) {
         var message = SdkDataFlowMapper.toStartMessage(dataFlow);
         if (message.failed()) {
-            return failure("Cannot start DataFlow %s: %s".formatted(dataFlow.getId(), message.getFailureDetail()));
+            return badRequest("Cannot start DataFlow %s: %s".formatted(dataFlow.getId(), message.getFailureDetail()));
         }
 
         return toResult(dataPlaneManager.get().start(message.getContent()))
@@ -101,5 +102,13 @@ public class SdkDataFlowHandlers {
 
     private <T> Result<T> failure(String message) {
         return Result.failure(new EdcException(message));
+    }
+
+    /**
+     * A failure caused by the message content (e.g. a missing {@code metadata} or an unknown profile): the SDK answers
+     * it with a 400 instead of a 500.
+     */
+    private <T> Result<T> badRequest(String message) {
+        return Result.failure(new BadRequestException(message));
     }
 }

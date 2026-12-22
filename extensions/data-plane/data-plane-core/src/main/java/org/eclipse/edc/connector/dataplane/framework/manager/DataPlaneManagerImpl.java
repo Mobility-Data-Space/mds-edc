@@ -62,6 +62,7 @@ import static java.util.stream.Collectors.joining;
 import static org.eclipse.edc.connector.dataplane.spi.DataFlowStates.COMPLETED;
 import static org.eclipse.edc.connector.dataplane.spi.DataFlowStates.DEPROVISIONING;
 import static org.eclipse.edc.connector.dataplane.spi.DataFlowStates.FAILED;
+import static org.eclipse.edc.connector.dataplane.spi.DataFlowStates.NOTIFIED;
 import static org.eclipse.edc.connector.dataplane.spi.DataFlowStates.PROVISIONED;
 import static org.eclipse.edc.connector.dataplane.spi.DataFlowStates.PROVISIONING;
 import static org.eclipse.edc.connector.dataplane.spi.DataFlowStates.PROVISION_NOTIFYING;
@@ -127,7 +128,8 @@ public class DataPlaneManagerImpl extends AbstractStateEntityManager<DataFlow, D
 
         var resources = resourceDefinitionGeneratorManager.generateConsumerResourceDefinition(dataFlow);
         if (resources.isEmpty()) {
-            dataFlow.transitionToNotified();
+            // nothing to provision: the flow is prepared, as it is once its resources are provisioned
+            dataFlow.transitionToProvisioned();
         } else {
             dataFlow.addResourceDefinitions(resources);
             dataFlow.transitionToProvisioning();
@@ -228,15 +230,22 @@ public class DataPlaneManagerImpl extends AbstractStateEntityManager<DataFlow, D
         return store.findByIdAndLease(dataFlowId)
                 .flatMap(StatusResult::from)
                 .compose(dataFlow -> {
-                    if (dataFlow.getState() == COMPLETED.code()) {
+                    if (dataFlow.getState() == NOTIFIED.code()) {
                         update(dataFlow);
                         return StatusResult.success(dataFlow);
                     }
-                    return stop(dataFlow, null)
-                            .onSuccess(flow -> {
-                                flow.transitToCompleted();
-                                update(flow);
-                            });
+                    // a flow the data plane has completed by itself has no transfer to stop, only a notification
+                    // still to send, that the control plane does not need anymore
+                    var stopped = dataFlow.getState() == COMPLETED.code() ? StatusResult.success(dataFlow) : stop(dataFlow, null);
+                    return stopped.onSuccess(flow -> {
+                        // the completion comes from the control plane: it must not be notified back
+                        if (flow.resourcesToBeDeprovisioned().isEmpty()) {
+                            flow.transitionToNotified();
+                        } else {
+                            flow.transitionToDeprovisioning();
+                        }
+                        update(flow);
+                    });
                 })
                 .mapEmpty();
     }

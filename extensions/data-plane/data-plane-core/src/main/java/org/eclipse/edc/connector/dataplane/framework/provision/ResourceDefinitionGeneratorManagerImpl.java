@@ -43,6 +43,10 @@ public class ResourceDefinitionGeneratorManagerImpl implements ResourceDefinitio
 
     @Override
     public List<ProvisionResource> generateConsumerResourceDefinition(DataFlow dataFlow) {
+        if (dataFlow.getDestination() == null) {
+            // e.g. a consumer PULL flow, whose data is pulled by the client: there is no destination to provision
+            return List.of();
+        }
         return consumerGenerators.stream()
                 .filter(g -> g.supportedType().equals(dataFlow.getDestination().getType()))
                 .map(g -> g.generate(dataFlow))
