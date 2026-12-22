@@ -153,8 +153,8 @@ public class DataPlaneSignalingSdkExtension implements ServiceExtension {
                 .onResume(handlers::onResume)
                 .onSuspend(handlers::onSuspend)
                 .onTerminate(handlers::onTerminate)
-                .onStarted(handlers::acknowledge)
-                .onCompleted(handlers::acknowledge)
+                .onStarted(handlers::onStarted)
+                .onCompleted(handlers::onCompleted)
                 .build();
 
         webService.registerResource(API_CONTEXT, new DataPlaneSignalingApiController(dataplane));

@@ -15,6 +15,7 @@ dependencies {
     testImplementation(libs.azure.storage.blob)
     testImplementation(libs.dcp.tck)
     testImplementation(libs.dsp.tck)
+    testImplementation(libs.dps.tck)
     testImplementation(libs.edc.holder.credential.request.spi)
     testImplementation(libs.edc.identity.hub.spi)
     testImplementation(libs.jose4j)

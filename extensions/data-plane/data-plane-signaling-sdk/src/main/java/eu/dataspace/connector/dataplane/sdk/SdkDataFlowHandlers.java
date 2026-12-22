@@ -79,10 +79,17 @@ public class SdkDataFlowHandlers {
     }
 
     /**
-     * Consumer side notifications: not acted upon by the data plane framework.
+     * Consumer side notification that the provider has started the transfer.
      */
-    public Result<DataFlow> acknowledge(DataFlow dataFlow) {
-        return Result.success(dataFlow);
+    public Result<DataFlow> onStarted(DataFlow dataFlow) {
+        return toResult(dataPlaneManager.get().started(dataFlow.getId())).map(v -> dataFlow);
+    }
+
+    /**
+     * Consumer side notification that the transfer is completed.
+     */
+    public Result<DataFlow> onCompleted(DataFlow dataFlow) {
+        return toResult(dataPlaneManager.get().completed(dataFlow.getId())).map(v -> dataFlow);
     }
 
     private <T> Result<T> toResult(StatusResult<T> result) {
