@@ -4,7 +4,6 @@ import eu.dataspace.connector.tests.runtime.EmbeddedTestRuntime;
 import eu.dataspace.connector.tests.runtime.RuntimeType;
 import eu.dataspace.connector.tests.runtime.TestRuntime;
 import tools.jackson.core.JacksonException;
-import com.github.tomakehurst.wiremock.WireMockServer;
 import io.restassured.http.ContentType;
 import io.restassured.response.ValidatableResponse;
 import jakarta.json.Json;
@@ -25,27 +24,17 @@ import org.junit.jupiter.api.extension.BeforeAllCallback;
 import org.junit.jupiter.api.extension.BeforeEachCallback;
 import org.junit.jupiter.api.extension.ExtensionContext;
 
-import java.io.ByteArrayInputStream;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.UUID;
-import java.util.concurrent.BlockingQueue;
-import java.util.concurrent.LinkedBlockingDeque;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.Supplier;
 
-import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
-import static com.github.tomakehurst.wiremock.client.WireMock.any;
-import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
-import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static io.restassured.http.ContentType.JSON;
 import static jakarta.json.Json.createArrayBuilder;
 import static jakarta.json.Json.createObjectBuilder;
@@ -59,17 +48,14 @@ import static org.eclipse.edc.util.io.Ports.getFreePort;
 
 public class MdsParticipant extends Participant implements SignalingControlPlane, BeforeAllCallback, AfterAllCallback, BeforeEachCallback, AfterEachCallback {
 
-    private final LazySupplier<Integer> eventReceiverPort = new LazySupplier<>(Ports::getFreePort);
     private final LazySupplier<Integer> signalingPort = new LazySupplier<>(Ports::getFreePort);
     private final LazySupplier<URI> stsEndpoint = new LazySupplier<>(() -> URI.create("http://localhost:" + getFreePort() + "/sts"));
     private final String managementAuthKey = UUID.randomUUID().toString();
-    private WireMockServer eventReceiver;
+    private final EventReceiver eventReceiver = new EventReceiver();
     private BiFunction<MdsParticipant, RuntimeType, TestRuntime> runtimeFactory;
     private TestRuntime runtime;
     private final List<Supplier<Config>> configurationProviders = new ArrayList<>();
     private final List<Supplier<Map<String, String>>> systemProperties = new ArrayList<>();
-    private final BlockingQueue<JsonObject> events = new LinkedBlockingDeque<>();
-    private boolean eventReceiverEnabled = true;
     private BiConsumer<String, String> externalVault;
     private final List<Supplier<Map<String, String>>> bootSecrets = new ArrayList<>(List.of(
             new LazySupplier<>(MdsParticipant::generateTransferProxyKeys)
@@ -102,16 +88,7 @@ public class MdsParticipant extends Participant implements SignalingControlPlane
             }
             // start the receiver before the runtime: its port is reserved, not bound, until then, and the outbound
             // connections the runtime opens at boot could take it. It is also ready for the events sent at boot.
-            if (eventReceiverEnabled) {
-                eventReceiver = new WireMockServer(options().port(eventReceiverPort.get()));
-                eventReceiver.stubFor(any(anyUrl()).willReturn(aResponse().withStatus(200)));
-                eventReceiver.addMockServiceRequestListener((request, response) -> {
-                    var bodyAsRawBytes = request.getBodyAsString().getBytes();
-                    var event = Json.createReader(new ByteArrayInputStream(bodyAsRawBytes)).readObject();
-                    events.add(event);
-                });
-                eventReceiver.start();
-            }
+            eventReceiver.start();
             try {
                 runtime.boot();
             } catch (RuntimeException e) {
@@ -126,10 +103,7 @@ public class MdsParticipant extends Participant implements SignalingControlPlane
             runtime.shutdown();
             runtime = null;
         }
-        if (eventReceiver != null) {
-            eventReceiver.stop();
-            eventReceiver = null;
-        }
+        eventReceiver.stop();
     }
 
     @Override
@@ -138,7 +112,7 @@ public class MdsParticipant extends Participant implements SignalingControlPlane
 
     @Override
     public void afterEach(ExtensionContext context) {
-        events.clear();
+        eventReceiver.clear();
     }
 
     public Config getConfiguration() {
@@ -174,17 +148,13 @@ public class MdsParticipant extends Participant implements SignalingControlPlane
 
         var config = ConfigFactory.fromMap(settings);
 
-        if (eventReceiverEnabled) {
-            var eventReceiverSettings = Map.ofEntries(
-                    entry("edc.callback.default.events", "contract"),
-                    entry("edc.callback.default.uri", "http://localhost:" + eventReceiverPort.get()),
-                    entry("edc.callback.default.transactional", "true")
-            );
+        var eventReceiverSettings = Map.ofEntries(
+                entry("edc.callback.default.events", "contract"),
+                entry("edc.callback.default.uri", eventReceiver.getUrl()),
+                entry("edc.callback.default.transactional", "true")
+        );
 
-            return config.merge(ConfigFactory.fromMap(eventReceiverSettings));
-        }
-
-        return config;
+        return config.merge(ConfigFactory.fromMap(eventReceiverSettings));
     }
 
     @Override
@@ -505,14 +475,25 @@ public class MdsParticipant extends Participant implements SignalingControlPlane
     }
 
     public JsonArray getContractNegotiationsWith(String counterPartyId) {
+        return getContractNegotiationsBy("counterPartyId", counterPartyId);
+    }
+
+    /**
+     * The contract negotiations correlated (DSP process id) to the counter party one.
+     */
+    public JsonArray getContractNegotiationsCorrelatedTo(String counterPartyNegotiationId) {
+        return getContractNegotiationsBy("correlationId", counterPartyNegotiationId);
+    }
+
+    private JsonArray getContractNegotiationsBy(String property, String value) {
         var query = createObjectBuilder()
                 .add(CONTEXT, managementContext)
                 .add(TYPE, "QuerySpec")
                 .add("filterExpression", createObjectBuilder()
                         .add(TYPE, "Criterion")
-                        .add("operandLeft", "counterPartyId")
+                        .add("operandLeft", property)
                         .add("operator", "=")
-                        .add("operandRight", counterPartyId)
+                        .add("operandRight", value)
                 )
                 .build();
 
@@ -721,20 +702,7 @@ public class MdsParticipant extends Participant implements SignalingControlPlane
     }
 
     public JsonObject waitForEvent(String eventType) {
-        try {
-            do {
-                var event = events.poll(timeout.getSeconds(), TimeUnit.SECONDS);
-                if (event == null) {
-                    throw new TimeoutException("No event of type " + eventType + " received");
-                }
-                if (Objects.equals(event.getString("type"), eventType)) {
-                    return event;
-                }
-            } while (true);
-
-        } catch (Exception e) {
-            throw new RuntimeException(e);
-        }
+        return eventReceiver.waitForEvent(eventType, timeout);
     }
 
     /**

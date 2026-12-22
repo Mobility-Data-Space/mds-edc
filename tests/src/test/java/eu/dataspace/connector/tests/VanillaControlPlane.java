@@ -7,6 +7,7 @@ import com.nimbusds.jose.jwk.ECKey;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import eu.dataspace.connector.tests.extensions.VaultExtension;
+import jakarta.json.JsonObject;
 import org.eclipse.edc.api.authentication.OauthServer;
 import org.eclipse.edc.connector.controlplane.test.system.utils.Participant;
 import org.eclipse.edc.connector.controlplane.test.system.utils.client.ManagementApiClientV5;
@@ -14,6 +15,7 @@ import org.eclipse.edc.junit.utils.LazySupplier;
 import org.eclipse.edc.spi.system.configuration.Config;
 import org.eclipse.edc.spi.system.configuration.ConfigFactory;
 import org.junit.jupiter.api.extension.AfterAllCallback;
+import org.junit.jupiter.api.extension.AfterEachCallback;
 import org.junit.jupiter.api.extension.BeforeAllCallback;
 import org.junit.jupiter.api.extension.ExtensionContext;
 import org.testcontainers.containers.GenericContainer;
@@ -29,6 +31,8 @@ import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static io.restassured.http.ContentType.JSON;
+import static jakarta.json.Json.createArrayBuilder;
+import static jakarta.json.Json.createObjectBuilder;
 import static java.util.Map.entry;
 import static org.eclipse.edc.connector.controlplane.test.system.utils.Participants.DEFAULT_PROFILE_ID;
 import static org.eclipse.edc.util.io.Ports.getFreePort;
@@ -42,9 +46,10 @@ import static org.eclipse.edc.util.io.Ports.getFreePort;
  * and trusts the MDS issuer. Its Management API (v5) is authenticated by OAuth2 tokens, signed here by a key whose
  * JWKS is served by a mock authorization server.
  */
-public class VanillaControlPlane implements SignalingControlPlane, BeforeAllCallback, AfterAllCallback {
+public class VanillaControlPlane implements SignalingControlPlane, BeforeAllCallback, AfterAllCallback, AfterEachCallback {
 
     private static final String OAUTH2_ISSUER = "vanilla-management-issuer";
+    private static final Duration EVENT_TIMEOUT = Duration.ofSeconds(30);
 
     private final String name;
     private final String participantContextId = UUID.randomUUID().toString();
@@ -55,6 +60,7 @@ public class VanillaControlPlane implements SignalingControlPlane, BeforeAllCall
     private final LazySupplier<URI> managementEndpoint = new LazySupplier<>(() -> URI.create("http://localhost:" + getFreePort() + "/management"));
     private final LazySupplier<URI> protocolEndpoint = new LazySupplier<>(() -> URI.create("http://localhost:" + getFreePort() + "/protocol"));
     private final LazySupplier<URI> signalingEndpoint = new LazySupplier<>(() -> URI.create("http://localhost:" + getFreePort() + "/signaling"));
+    private final EventReceiver eventReceiver = new EventReceiver();
     private WireMockServer authorizationServer;
     private GenericContainer<?> container;
     private ManagementApiClientV5 client;
@@ -85,6 +91,7 @@ public class VanillaControlPlane implements SignalingControlPlane, BeforeAllCall
                 .withLogConsumer(frame -> System.out.print("[" + name + "] " + frame.getUtf8String()))
                 .waitingFor(Wait.forLogMessage("(?s).*Runtime .* ready.*", 1).withStartupTimeout(Duration.ofMinutes(3)));
         container.start();
+        eventReceiver.start();
 
         vault.storeSecret(name, stsClientSecretAlias(), wallet.clientCredentials(did.get()).clientSecret());
         client.createParticipant(participantContextId, did.get(), participantConfiguration());
@@ -98,6 +105,19 @@ public class VanillaControlPlane implements SignalingControlPlane, BeforeAllCall
         if (authorizationServer != null) {
             authorizationServer.stop();
         }
+        eventReceiver.stop();
+    }
+
+    @Override
+    public void afterEach(ExtensionContext context) {
+        eventReceiver.clear();
+    }
+
+    /**
+     * Waits for a contract event of the participant context, sent to the callback address in its configuration.
+     */
+    public JsonObject waitForEvent(String eventType) {
+        return eventReceiver.waitForEvent(eventType, EVENT_TIMEOUT);
     }
 
     public ManagementApiClientV5 client() {
@@ -202,7 +222,14 @@ public class VanillaControlPlane implements SignalingControlPlane, BeforeAllCall
                 "edc.iam.issuer.id", did.get(),
                 "edc.iam.sts.oauth.client.id", did.get(),
                 "edc.iam.sts.oauth.client.secret.alias", stsClientSecretAlias(),
-                "edc.iam.sts.oauth.token.url", wallet.tokenEndpoint()
+                "edc.iam.sts.oauth.token.url", wallet.tokenEndpoint(),
+                // the contract events, as the MDS connectors send them to their default callback
+                "edc.callbacks", createArrayBuilder()
+                        .add(createObjectBuilder()
+                                .add("uri", eventReceiver.getUrl())
+                                .add("events", createArrayBuilder().add("contract"))
+                                .add("transactional", true))
+                        .build().toString()
         );
     }
 
