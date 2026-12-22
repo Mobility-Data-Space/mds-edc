@@ -177,6 +177,57 @@ record VanillaConnector(VanillaControlPlane controlPlane) implements Connector {
         controlPlane.client().transfers().terminateTransfer(controlPlane.getParticipantContextId(), transferProcessId, "terminated by the test");
     }
 
+    /**
+     * The upstream client has no contract agreement API, nor the contract id of the transfer process.
+     */
+    @Override
+    public String getTransferAgreementId(String transferProcessId) {
+        var context = controlPlane.getParticipantContextId();
+        return controlPlane.client().baseManagementRequest(context)
+                .get("/v5/participants/{participantContextId}/transferprocesses/{id}", context, transferProcessId)
+                .then()
+                .log().ifValidationFails()
+                .statusCode(200)
+                .extract().jsonPath().getString("contractId");
+    }
+
+    @Override
+    public JsonObject getAgreement(String agreementId) {
+        var context = controlPlane.getParticipantContextId();
+        return controlPlane.client().baseManagementRequest(context)
+                .get("/v5/participants/{participantContextId}/contractagreements/{id}", context, agreementId)
+                .then()
+                .log().ifValidationFails()
+                .statusCode(200)
+                .extract().body().as(JsonObject.class);
+    }
+
+    @Override
+    public ValidatableResponse retireAgreement(String agreementId, String reason) {
+        var context = controlPlane.getParticipantContextId();
+        var body = createObjectBuilder()
+                .add("@context", createArrayBuilder().add("https://w3id.org/edc/connector/management/v2"))
+                .add("@type", "RetireAgreement")
+                .add("reason", reason)
+                .build();
+        return controlPlane.client().baseManagementRequest(context)
+                .contentType(JSON)
+                .body(body.toString())
+                .post("/v5/participants/{participantContextId}/contractagreements/{id}/retire", context, agreementId)
+                .then()
+                .log().ifValidationFails();
+    }
+
+    @Override
+    public ValidatableResponse unretireAgreement(String agreementId) {
+        var context = controlPlane.getParticipantContextId();
+        return controlPlane.client().baseManagementRequest(context)
+                .contentType(JSON)
+                .post("/v5/participants/{participantContextId}/contractagreements/{id}/unretire", context, agreementId)
+                .then()
+                .log().ifValidationFails();
+    }
+
     private ContractNegotiationDto getNegotiation(String negotiationId) {
         return controlPlane.client().negotiations().getNegotiation(controlPlane.getParticipantContextId(), negotiationId);
     }

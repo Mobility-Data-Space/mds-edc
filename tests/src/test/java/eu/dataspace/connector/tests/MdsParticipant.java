@@ -262,11 +262,11 @@ public class MdsParticipant extends Participant implements SignalingControlPlane
                 .getString(ID);
     }
 
-    public ValidatableResponse retireAgreement(String agreementId) {
+    public ValidatableResponse retireAgreement(String agreementId, String reason) {
         var body = createObjectBuilder()
                 .add(CONTEXT, managementContext)
                 .add(TYPE, "RetireAgreement")
-                .add("reason", "a good reason")
+                .add("reason", reason)
                 .build();
 
         return baseManagementRequest()
