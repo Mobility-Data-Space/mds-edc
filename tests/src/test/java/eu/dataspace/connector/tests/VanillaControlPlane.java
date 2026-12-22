@@ -23,8 +23,11 @@ import org.testcontainers.containers.wait.strategy.Wait;
 
 import java.net.URI;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
@@ -61,6 +64,7 @@ public class VanillaControlPlane implements SignalingControlPlane, BeforeAllCall
     private final LazySupplier<URI> protocolEndpoint = new LazySupplier<>(() -> URI.create("http://localhost:" + getFreePort() + "/protocol"));
     private final LazySupplier<URI> signalingEndpoint = new LazySupplier<>(() -> URI.create("http://localhost:" + getFreePort() + "/signaling"));
     private final EventReceiver eventReceiver = new EventReceiver();
+    private final List<Supplier<Config>> configurationProviders = new ArrayList<>();
     private WireMockServer authorizationServer;
     private GenericContainer<?> container;
     private ManagementApiClientV5 client;
@@ -71,6 +75,14 @@ public class VanillaControlPlane implements SignalingControlPlane, BeforeAllCall
         this.wallet = wallet;
         this.issuerDid = issuerDid;
         this.did = wallet.didFor(name);
+    }
+
+    /**
+     * Adds settings to the runtime ones, e.g. the policy monitor period.
+     */
+    public VanillaControlPlane configurationProvider(Supplier<Config> configurationProvider) {
+        configurationProviders.add(configurationProvider);
+        return this;
     }
 
     @Override
@@ -181,7 +193,7 @@ public class VanillaControlPlane implements SignalingControlPlane, BeforeAllCall
      * The settings of the runtime, shared by all its participant contexts.
      */
     private Config runtimeConfiguration() {
-        return ConfigFactory.fromMap(Map.ofEntries(
+        var configuration = ConfigFactory.fromMap(Map.ofEntries(
                 entry("web.http.port", String.valueOf(getFreePort())),
                 entry("web.http.path", "/api"),
                 entry("web.http.management.port", String.valueOf(managementEndpoint.get().getPort())),
@@ -210,6 +222,7 @@ public class VanillaControlPlane implements SignalingControlPlane, BeforeAllCall
 
                 entry("edc.feature.vault", "hashicorp")
         )).merge(vault.getConfig(name));
+        return configurationProviders.stream().map(Supplier::get).reduce(configuration, Config::merge);
     }
 
     /**

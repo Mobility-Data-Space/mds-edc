@@ -326,7 +326,7 @@ public class ObserverTest {
                     .findFirst().orElseThrow()
                     .getString("contractId");
 
-            provider.retireAgreement(agreementId).statusCode(204);
+            provider.retireAgreement(agreementId, "a good reason").statusCode(204);
 
             observerServer.waitForEvent(provider.getId(), "eu.dataspace.mds.ContractAgreementRetired");
         }

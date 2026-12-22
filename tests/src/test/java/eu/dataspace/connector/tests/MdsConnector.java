@@ -116,7 +116,7 @@ record MdsConnector(MdsParticipant participant) implements Connector {
     public String correlatedTransferId(String counterPartyTransferProcessId) {
         return participant.getTransferProcesses().stream()
                 .map(JsonValue::asJsonObject)
-                .filter(transfer -> counterPartyTransferProcessId.equals(transfer.getString("correlationId")))
+                .filter(transfer -> counterPartyTransferProcessId.equals(transfer.getString("correlationId", null)))
                 .map(transfer -> transfer.getString("@id"))
                 .findFirst()
                 .orElseThrow();
@@ -130,5 +130,25 @@ record MdsConnector(MdsParticipant participant) implements Connector {
     @Override
     public String toString() {
         return "MDS";
+    }
+
+    @Override
+    public String getTransferAgreementId(String transferProcessId) {
+        return participant.getTransferProcess(transferProcessId).getString("contractId");
+    }
+
+    @Override
+    public JsonObject getAgreement(String agreementId) {
+        return participant.getContractAgreement(agreementId);
+    }
+
+    @Override
+    public ValidatableResponse retireAgreement(String agreementId, String reason) {
+        return participant.retireAgreement(agreementId, reason);
+    }
+
+    @Override
+    public ValidatableResponse unretireAgreement(String agreementId) {
+        return participant.unretireAgreement(agreementId);
     }
 }

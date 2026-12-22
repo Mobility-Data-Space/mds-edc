@@ -111,6 +111,20 @@ public interface Connector {
     void terminateTransfer(String transferProcessId);
 
     /**
+     * The local id of the contract agreement of the transfer process.
+     */
+    String getTransferAgreementId(String transferProcessId);
+
+    /**
+     * The contract agreement, with its retirement properties ({@code retired}, {@code retirementReason}).
+     */
+    JsonObject getAgreement(String agreementId);
+
+    ValidatableResponse retireAgreement(String agreementId, String reason);
+
+    ValidatableResponse unretireAgreement(String agreementId);
+
+    /**
      * An ODRL atomic constraint, e.g. {@code (MDS ManualApproval, eq, true)}.
      */
     record Constraint(String leftOperand, String operator, String rightOperand) {
