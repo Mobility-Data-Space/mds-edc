@@ -1,6 +1,8 @@
 package eu.dataspace.connector.tests;
 
+import io.restassured.response.ValidatableResponse;
 import jakarta.json.JsonArray;
+import jakarta.json.JsonObject;
 import jakarta.json.JsonValue;
 import org.eclipse.edc.connector.controlplane.test.system.utils.Participant;
 import org.eclipse.edc.connector.controlplane.transfer.spi.types.TransferProcessStates;
@@ -9,11 +11,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import static jakarta.json.Json.createArrayBuilder;
 import static jakarta.json.Json.createObjectBuilder;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.eclipse.edc.connector.controlplane.contract.spi.types.negotiation.ContractNegotiationStates.FINALIZED;
+import static org.eclipse.edc.connector.controlplane.test.system.utils.PolicyFixtures.atomicConstraint;
 import static org.eclipse.edc.connector.controlplane.test.system.utils.PolicyFixtures.policy;
+import static org.eclipse.edc.jsonld.spi.JsonLdKeywords.ID;
 
 /**
  * An MDS connector, through its Management API v4.
@@ -31,19 +36,69 @@ record MdsConnector(MdsParticipant participant) implements Connector {
     }
 
     @Override
-    public String createOffer(Map<String, Object> dataAddressProperties) {
+    public String createOffer(Map<String, Object> dataAddressProperties, List<Constraint> contractConstraints) {
         var assetId = UUID.randomUUID().toString();
         participant.createAsset(assetId, Map.of(), dataAddressProperties);
-        var policyId = participant.createPolicyDefinition(policy(List.of(createObjectBuilder().add("action", "use").build())));
-        participant.createContractDefinition(assetId, UUID.randomUUID().toString(), policyId, policyId);
+        var accessPolicyId = participant.createPolicyDefinition(policy(List.of(createObjectBuilder().add("action", "use").build())));
+        var constraints = createArrayBuilder();
+        contractConstraints.forEach(it -> constraints.add(atomicConstraint(it.leftOperand(), it.operator(), it.rightOperand())));
+        var contractPolicyId = contractConstraints.isEmpty() ? accessPolicyId : participant.createPolicyDefinition(
+                policy(List.of(createObjectBuilder().add("action", "use").add("constraint", constraints).build())));
+        participant.createContractDefinition(assetId, UUID.randomUUID().toString(), accessPolicyId, contractPolicyId);
         return assetId;
     }
 
     @Override
+    public String getDataset(Connector provider, String assetId) {
+        return participant.getCatalogDatasets(provider.counterParty()).stream()
+                .map(JsonValue::asJsonObject)
+                .filter(dataset -> assetId.equals(dataset.getString(ID)))
+                .findFirst()
+                .orElseThrow()
+                .toString();
+    }
+
+    @Override
+    public String initiateNegotiation(Connector provider, String assetId) {
+        return participant.initContractNegotiation(provider.counterParty(), assetId);
+    }
+
+    @Override
     public String negotiate(Connector provider, String assetId) {
-        var negotiationId = participant.initContractNegotiation(provider.counterParty(), assetId);
+        var negotiationId = initiateNegotiation(provider, assetId);
         await().untilAsserted(() -> assertThat(participant.getContractNegotiationState(negotiationId)).isEqualTo(FINALIZED.name()));
         return participant.getContractNegotiation(negotiationId).getString("contractAgreementId");
+    }
+
+    @Override
+    public String getNegotiationState(String negotiationId) {
+        return participant.getContractNegotiationState(negotiationId);
+    }
+
+    @Override
+    public boolean isNegotiationPending(String negotiationId) {
+        return participant.getPendingNegotiation(negotiationId) != null;
+    }
+
+    @Override
+    public String correlatedNegotiationId(String counterPartyNegotiationId) {
+        return assertThat(participant.getContractNegotiationsCorrelatedTo(counterPartyNegotiationId))
+                .singleElement().actual().asJsonObject().getString(ID);
+    }
+
+    @Override
+    public ValidatableResponse approveNegotiation(String negotiationId) {
+        return participant.approveNegotiation(negotiationId);
+    }
+
+    @Override
+    public ValidatableResponse rejectNegotiation(String negotiationId) {
+        return participant.rejectNegotiation(negotiationId);
+    }
+
+    @Override
+    public JsonObject waitForEvent(String eventType) {
+        return participant.waitForEvent(eventType);
     }
 
     @Override
