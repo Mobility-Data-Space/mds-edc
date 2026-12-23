@@ -15,6 +15,7 @@ import org.junit.jupiter.api.extension.BeforeAllCallback;
 import org.junit.jupiter.api.extension.ExtensionContext;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
+import org.testcontainers.utility.MountableFile;
 
 import java.net.URI;
 import java.time.Duration;
@@ -29,6 +30,7 @@ import static jakarta.json.Json.createArrayBuilder;
 import static jakarta.json.Json.createObjectBuilder;
 import static java.util.Map.entry;
 import static org.eclipse.edc.connector.controlplane.test.system.utils.Participants.DEFAULT_PROFILE_ID;
+import static org.eclipse.edc.junit.testfixtures.TestUtils.findBuildRoot;
 import static org.eclipse.edc.util.io.Ports.getFreePort;
 
 /**
@@ -47,6 +49,12 @@ public class VanillaControlPlane implements SignalingControlPlane, BeforeAllCall
      */
     public static final String MANAGEMENT_SCOPE = "management-api:read management-api:write";
     private static final Duration EVENT_TIMEOUT = Duration.ofSeconds(30);
+    /**
+     * The MDS policy context, cached by the control plane as the MDS connector does: the compact MDS policy terms
+     * of the policy definitions resolve without fetching it.
+     */
+    private static final String MDS_POLICY_CONTEXT_FILE = "extensions/management-jsonld-context/src/main/resources/document/mds-policy-context-2026-1.jsonld";
+    private static final String MDS_POLICY_CONTEXT_PATH = "/tmp/mds-policy-context-2026-1.jsonld";
 
     private final String name;
     private final String participantContextId = UUID.randomUUID().toString();
@@ -98,6 +106,7 @@ public class VanillaControlPlane implements SignalingControlPlane, BeforeAllCall
         container = new GenericContainer<>(DockerImages.fromDockerfile("vanilla-edc/Dockerfile"))
                 .withNetworkMode("host")
                 .withEnv(runtimeConfiguration().getEntries())
+                .withCopyFileToContainer(MountableFile.forHostPath(findBuildRoot().toPath().resolve(MDS_POLICY_CONTEXT_FILE)), MDS_POLICY_CONTEXT_PATH)
                 .withLogConsumer(frame -> System.out.print("[" + name + "] " + frame.getUtf8String()))
                 .waitingFor(Wait.forLogMessage("(?s).*Runtime .* ready.*", 1).withStartupTimeout(Duration.ofMinutes(3)));
         container.start();
@@ -217,10 +226,19 @@ public class VanillaControlPlane implements SignalingControlPlane, BeforeAllCall
                 // DCP
                 entry("edc.iam.did.web.use.https", "false"),
                 entry("edc.iam.trustedissuer.issuer.id", issuerDid.get()),
-                entry("edc.iam.trustedissuer.issuer.supportedtypes", "[\"MembershipCredential\"]"),
+                entry("edc.iam.trustedissuer.issuer.supportedtypes", "[\"MembershipCredential\", \"GroupMembershipCredential\"]"),
                 entry("edc.iam.dcp.scopes.membership.id", "membership"),
                 entry("edc.iam.dcp.scopes.membership.type", "DEFAULT"),
                 entry("edc.iam.dcp.scopes.membership.value", "org.eclipse.dspace.dcp.vc.type:MembershipCredential:read"),
+                // the GroupMembershipCredential is presented only on the requests on a policy with an MDS Group constraint
+                entry("edc.iam.dcp.scopes.group.id", "group"),
+                entry("edc.iam.dcp.scopes.group.type", "POLICY"),
+                entry("edc.iam.dcp.scopes.group.prefix.mapping", "https://w3id.org/mobility-dataspace/2026/1/policy/Group"),
+                entry("edc.iam.dcp.scopes.group.value", "org.eclipse.dspace.dcp.vc.type:GroupMembershipCredential:read"),
+
+                // the compact MDS policy terms
+                entry("edc.jsonld.document.mds-policy.url", Connector.MDS_POLICY_CONTEXT),
+                entry("edc.jsonld.document.mds-policy.path", MDS_POLICY_CONTEXT_PATH),
 
                 entry("edc.feature.vault", "hashicorp")
         )).merge(vault.getConfig(name));

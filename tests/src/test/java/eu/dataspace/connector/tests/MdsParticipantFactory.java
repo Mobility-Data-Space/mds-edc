@@ -94,10 +94,15 @@ public interface MdsParticipantFactory {
                                 Map.entry("edc.iam.sts.oauth.client.secret.alias", stsClientSecretAlias),
                                 Map.entry("edc.iam.sts.oauth.token.url", wallet.tokenEndpoint()),
                                 Map.entry("edc.iam.trustedissuer.issuer.id", issuerDid.get()),
-                                Map.entry("edc.iam.trustedissuer.issuer.supportedtypes", "[\"MembershipCredential\"]"),
+                                Map.entry("edc.iam.trustedissuer.issuer.supportedtypes", "[\"MembershipCredential\", \"GroupMembershipCredential\"]"),
                                 Map.entry("edc.iam.dcp.scopes.membership.id", "membership"),
                                 Map.entry("edc.iam.dcp.scopes.membership.type", "DEFAULT"),
-                                Map.entry("edc.iam.dcp.scopes.membership.value", "org.eclipse.dspace.dcp.vc.type:MembershipCredential:read")
+                                Map.entry("edc.iam.dcp.scopes.membership.value", "org.eclipse.dspace.dcp.vc.type:MembershipCredential:read"),
+                                // the GroupMembershipCredential is presented only on the requests on a policy with an MDS Group constraint
+                                Map.entry("edc.iam.dcp.scopes.group.id", "group"),
+                                Map.entry("edc.iam.dcp.scopes.group.type", "POLICY"),
+                                Map.entry("edc.iam.dcp.scopes.group.prefix.mapping", "https://w3id.org/mobility-dataspace/2026/1/policy/Group"),
+                                Map.entry("edc.iam.dcp.scopes.group.value", "org.eclipse.dspace.dcp.vc.type:GroupMembershipCredential:read")
                         )))
                         .configurationProvider(() -> postgres.getConfig(name))
                 )
