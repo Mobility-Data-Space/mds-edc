@@ -20,6 +20,7 @@ import org.testcontainers.utility.MountableFile;
 import java.net.URI;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -47,14 +48,20 @@ public class VanillaControlPlane implements SignalingControlPlane, BeforeAllCall
     /**
      * The scope of the Management API tokens of the tests, and of the data plane observer.
      */
+    /**
+     * The MDS management context, that defines the prefixes of the MDS asset properties.
+     */
+    public static final String MDS_MANAGEMENT_CONTEXT = "https://w3id.org/mobility-dataspace/connector/management/v1";
     public static final String MANAGEMENT_SCOPE = "management-api:read management-api:write";
     private static final Duration EVENT_TIMEOUT = Duration.ofSeconds(30);
     /**
-     * The MDS policy context, cached by the control plane as the MDS connector does: the compact MDS policy terms
-     * of the policy definitions resolve without fetching it.
+     * The MDS JSON-LD contexts, cached by the control plane as the MDS connector does, by alias: the MDS terms of the
+     * Management API requests (asset properties, policy constraints) resolve without fetching them.
      */
-    private static final String MDS_POLICY_CONTEXT_FILE = "extensions/management-jsonld-context/src/main/resources/document/mds-policy-context-2026-1.jsonld";
-    private static final String MDS_POLICY_CONTEXT_PATH = "/tmp/mds-policy-context-2026-1.jsonld";
+    private static final Map<String, Map.Entry<String, String>> MDS_CONTEXTS = Map.of(
+            "mds-management", entry(MDS_MANAGEMENT_CONTEXT, "mds-management-context-v1.jsonld"),
+            "mds-policy", entry(Connector.MDS_POLICY_CONTEXT, "mds-policy-context-2026-1.jsonld"));
+    private static final String MDS_CONTEXTS_FOLDER = "extensions/management-jsonld-context/src/main/resources/document/";
 
     private final String name;
     private final String participantContextId = UUID.randomUUID().toString();
@@ -106,9 +113,10 @@ public class VanillaControlPlane implements SignalingControlPlane, BeforeAllCall
         container = new GenericContainer<>(DockerImages.fromDockerfile("vanilla-edc/Dockerfile"))
                 .withNetworkMode("host")
                 .withEnv(runtimeConfiguration().getEntries())
-                .withCopyFileToContainer(MountableFile.forHostPath(findBuildRoot().toPath().resolve(MDS_POLICY_CONTEXT_FILE)), MDS_POLICY_CONTEXT_PATH)
                 .withLogConsumer(frame -> System.out.print("[" + name + "] " + frame.getUtf8String()))
                 .waitingFor(Wait.forLogMessage("(?s).*Runtime .* ready.*", 1).withStartupTimeout(Duration.ofMinutes(3)));
+        MDS_CONTEXTS.values().forEach(document -> container.withCopyFileToContainer(
+                MountableFile.forHostPath(findBuildRoot().toPath().resolve(MDS_CONTEXTS_FOLDER + document.getValue())), contextPath(document.getValue())));
         container.start();
         eventReceiver.start();
 
@@ -236,13 +244,25 @@ public class VanillaControlPlane implements SignalingControlPlane, BeforeAllCall
                 entry("edc.iam.dcp.scopes.group.prefix.mapping", "https://w3id.org/mobility-dataspace/2026/1/policy/Group"),
                 entry("edc.iam.dcp.scopes.group.value", "org.eclipse.dspace.dcp.vc.type:GroupMembershipCredential:read"),
 
-                // the compact MDS policy terms
-                entry("edc.jsonld.document.mds-policy.url", Connector.MDS_POLICY_CONTEXT),
-                entry("edc.jsonld.document.mds-policy.path", MDS_POLICY_CONTEXT_PATH),
-
                 entry("edc.feature.vault", "hashicorp")
-        )).merge(vault.getConfig(name));
+        )).merge(vault.getConfig(name)).merge(mdsContextsConfiguration());
         return configurationProviders.stream().map(Supplier::get).reduce(configuration, Config::merge);
+    }
+
+    /**
+     * The MDS contexts cached from the files copied in the container.
+     */
+    private static Config mdsContextsConfiguration() {
+        var settings = new HashMap<String, String>();
+        MDS_CONTEXTS.forEach((alias, context) -> {
+            settings.put("edc.jsonld.document.%s.url".formatted(alias), context.getKey());
+            settings.put("edc.jsonld.document.%s.path".formatted(alias), contextPath(context.getValue()));
+        });
+        return ConfigFactory.fromMap(settings);
+    }
+
+    private static String contextPath(String file) {
+        return "/tmp/" + file;
     }
 
     /**

@@ -1,0 +1,1974 @@
+{
+  "$schema": "https://json-schema.org/draft/2019-09/schema",
+  "$id": "https://w3id.org/mobility-dataspace/connector/schema/asset-compact-v1.json",
+  "title": "MDS Asset (compact form)",
+  "description": "Semantic constraints on MDS Asset properties, on the compact JSON-LD form of a Management API request: the property terms are the ones of the MDS management context (https://w3id.org/mobility-dataspace/connector/management/v1). Same rules as the expanded-form schema the MDS connector validates assets with. Generated, do not edit: run `./gradlew :extensions:semantic-validator:test -PupdateDocs`.",
+  "type": "object",
+  "properties": {"properties": {"$ref": "#/$defs/assetProperties"}},
+  "$defs": {
+    "literal": {
+      "anyOf": [
+        {"type": ["string", "number", "boolean"]},
+        {
+          "type": "object",
+          "required": ["@value"],
+          "properties": {"@value": true, "@type": {"type": "string"}, "@language": {"type": "string"}},
+          "additionalProperties": false
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "anyOf": [
+              {"type": ["string", "number", "boolean"]},
+              {
+                "type": "object",
+                "required": ["@value"],
+                "properties": {"@value": true, "@type": {"type": "string"}, "@language": {"type": "string"}},
+                "additionalProperties": false
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "singleLiteral": {
+      "anyOf": [
+        {"type": ["string", "number", "boolean"]},
+        {
+          "type": "object",
+          "required": ["@value"],
+          "properties": {"@value": true, "@type": {"type": "string"}, "@language": {"type": "string"}},
+          "additionalProperties": false
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "anyOf": [
+              {"type": ["string", "number", "boolean"]},
+              {
+                "type": "object",
+                "required": ["@value"],
+                "properties": {"@value": true, "@type": {"type": "string"}, "@language": {"type": "string"}},
+                "additionalProperties": false
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "assetProperties": {
+      "type": "object",
+      "required": ["dct:title", "mobilitydcatap:mobilityTheme"],
+      "properties": {
+        "dct:title": {"$ref": "#/$defs/literal"},
+        "dct:description": {"$ref": "#/$defs/literal"},
+        "dct:language": {"$ref": "#/$defs/literal"},
+        "dct:publisher": {"$ref": "#/$defs/literal"},
+        "dct:license": {"$ref": "#/$defs/literal"},
+        "dct:rightsHolder": {"$ref": "#/$defs/literal"},
+        "dct:accessRights": {"$ref": "#/$defs/literal"},
+        "dct:spatial": {
+          "if": {"type": "object"},
+          "then": {
+            "type": "object",
+            "properties": {"skos:prefLabel": {"$ref": "#/$defs/literal"}, "dct:identifier": {"$ref": "#/$defs/literal"}},
+            "additionalProperties": false
+          },
+          "else": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {"skos:prefLabel": {"$ref": "#/$defs/literal"}, "dct:identifier": {"$ref": "#/$defs/literal"}},
+              "additionalProperties": false
+            }
+          }
+        },
+        "dct:isReferencedBy": {"$ref": "#/$defs/literal"},
+        "dct:temporal": {
+          "if": {"type": "object"},
+          "then": {
+            "type": "object",
+            "properties": {"dcat:startDate": {"$ref": "#/$defs/literal"}, "dcat:endDate": {"$ref": "#/$defs/literal"}},
+            "additionalProperties": false
+          },
+          "else": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {"dcat:startDate": {"$ref": "#/$defs/literal"}, "dcat:endDate": {"$ref": "#/$defs/literal"}},
+              "additionalProperties": false
+            }
+          }
+        },
+        "dct:accrualPeriodicity": {"$ref": "#/$defs/literal"},
+        "dcat:organization": {"$ref": "#/$defs/literal"},
+        "dcat:keywords": {"$ref": "#/$defs/literal"},
+        "dcat:mediaType": {"$ref": "#/$defs/literal"},
+        "dcat:landingPage": {"$ref": "#/$defs/literal"},
+        "owl:versionInfo": {"$ref": "#/$defs/literal"},
+        "mobilitydcatap:mobilityTheme": {
+          "if": {"type": "object"},
+          "then": {
+            "type": "object",
+            "properties": {
+              "mobilitydcatap-theme:data-content-category": {"allOf": [{"$ref": "#/$defs/singleLiteral"}, {"$ref": "#/$defs/data-content-category"}]},
+              "mobilitydcatap-theme:data-content-sub-category": {"$ref": "#/$defs/singleLiteral"}
+            },
+            "additionalProperties": false,
+            "allOf": [
+              {"allOf": [{"required": ["mobilitydcatap-theme:data-content-category"]}]},
+              {
+                "if": {
+                  "allOf": [
+                    {
+                      "required": ["mobilitydcatap-theme:data-content-category"],
+                      "properties": {
+                        "mobilitydcatap-theme:data-content-category": {"$ref": "#/$defs/data-content-category-is-ROAD_EVENTS_AND_CONDITIONS"}
+                      }
+                    }
+                  ]
+                },
+                "then": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "mobilitydcatap-theme:data-content-sub-category": {
+                          "allOf": [
+                            {"$ref": "#/$defs/singleLiteral"},
+                            {"$ref": "#/$defs/data-content-sub-category-of-ROAD_EVENTS_AND_CONDITIONS"}
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "allOf": [
+                    {
+                      "required": ["mobilitydcatap-theme:data-content-category"],
+                      "properties": {
+                        "mobilitydcatap-theme:data-content-category": {"$ref": "#/$defs/data-content-category-is-ROAD_WORK_INFORMATION"}
+                      }
+                    }
+                  ]
+                },
+                "then": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "mobilitydcatap-theme:data-content-sub-category": {
+                          "allOf": [
+                            {"$ref": "#/$defs/singleLiteral"},
+                            {"$ref": "#/$defs/data-content-sub-category-of-ROAD_WORK_INFORMATION"}
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "allOf": [
+                    {
+                      "required": ["mobilitydcatap-theme:data-content-category"],
+                      "properties": {
+                        "mobilitydcatap-theme:data-content-category": {"$ref": "#/$defs/data-content-category-is-REAL_TIME_TRAFFIC_DATA"}
+                      }
+                    }
+                  ]
+                },
+                "then": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "mobilitydcatap-theme:data-content-sub-category": {
+                          "allOf": [
+                            {"$ref": "#/$defs/singleLiteral"},
+                            {"$ref": "#/$defs/data-content-sub-category-of-REAL_TIME_TRAFFIC_DATA"}
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "allOf": [
+                    {
+                      "required": ["mobilitydcatap-theme:data-content-category"],
+                      "properties": {
+                        "mobilitydcatap-theme:data-content-category": {"$ref": "#/$defs/data-content-category-is-PARKING_SERVICE_AND_REST_AREA_INFORMATION"}
+                      }
+                    }
+                  ]
+                },
+                "then": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "mobilitydcatap-theme:data-content-sub-category": {
+                          "allOf": [
+                            {"$ref": "#/$defs/singleLiteral"},
+                            {"$ref": "#/$defs/data-content-sub-category-of-PARKING_SERVICE_AND_REST_AREA_INFORMATION"}
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "allOf": [
+                    {
+                      "required": ["mobilitydcatap-theme:data-content-category"],
+                      "properties": {
+                        "mobilitydcatap-theme:data-content-category": {"$ref": "#/$defs/data-content-category-is-FILLING_AND_CHARGING_STATIONS"}
+                      }
+                    }
+                  ]
+                },
+                "then": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "mobilitydcatap-theme:data-content-sub-category": {
+                          "allOf": [
+                            {"$ref": "#/$defs/singleLiteral"},
+                            {"$ref": "#/$defs/data-content-sub-category-of-FILLING_AND_CHARGING_STATIONS"}
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "allOf": [
+                    {
+                      "required": ["mobilitydcatap-theme:data-content-category"],
+                      "properties": {
+                        "mobilitydcatap-theme:data-content-category": {"$ref": "#/$defs/data-content-category-is-DYNAMIC_TRAFFIC_SIGNS_AND_REGULATIONS"}
+                      }
+                    }
+                  ]
+                },
+                "then": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "mobilitydcatap-theme:data-content-sub-category": {
+                          "allOf": [
+                            {"$ref": "#/$defs/singleLiteral"},
+                            {"$ref": "#/$defs/data-content-sub-category-of-DYNAMIC_TRAFFIC_SIGNS_AND_REGULATIONS"}
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "allOf": [
+                    {
+                      "required": ["mobilitydcatap-theme:data-content-category"],
+                      "properties": {
+                        "mobilitydcatap-theme:data-content-category": {"$ref": "#/$defs/data-content-category-is-STATIC_TRAFFIC_SIGNS_AND_REGULATIONS"}
+                      }
+                    }
+                  ]
+                },
+                "then": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "mobilitydcatap-theme:data-content-sub-category": {
+                          "allOf": [
+                            {"$ref": "#/$defs/singleLiteral"},
+                            {"$ref": "#/$defs/data-content-sub-category-of-STATIC_TRAFFIC_SIGNS_AND_REGULATIONS"}
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "allOf": [
+                    {
+                      "required": ["mobilitydcatap-theme:data-content-category"],
+                      "properties": {
+                        "mobilitydcatap-theme:data-content-category": {"$ref": "#/$defs/data-content-category-is-PUBLIC_TRANSPORT_SCHEDULED_TRANSPORT"}
+                      }
+                    }
+                  ]
+                },
+                "then": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "mobilitydcatap-theme:data-content-sub-category": {
+                          "allOf": [
+                            {"$ref": "#/$defs/singleLiteral"},
+                            {"$ref": "#/$defs/data-content-sub-category-of-PUBLIC_TRANSPORT_SCHEDULED_TRANSPORT"}
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "allOf": [
+                    {
+                      "required": ["mobilitydcatap-theme:data-content-category"],
+                      "properties": {
+                        "mobilitydcatap-theme:data-content-category": {"$ref": "#/$defs/data-content-category-is-PUBLIC_TRANSPORT_NON_SCHEDULED_TRANSPORT"}
+                      }
+                    }
+                  ]
+                },
+                "then": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "mobilitydcatap-theme:data-content-sub-category": {
+                          "allOf": [
+                            {"$ref": "#/$defs/singleLiteral"},
+                            {"$ref": "#/$defs/data-content-sub-category-of-PUBLIC_TRANSPORT_NON_SCHEDULED_TRANSPORT"}
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "allOf": [
+                    {
+                      "required": ["mobilitydcatap-theme:data-content-category"],
+                      "properties": {
+                        "mobilitydcatap-theme:data-content-category": {"$ref": "#/$defs/data-content-category-is-SHARING_AND_HIRING_SERVICES"}
+                      }
+                    }
+                  ]
+                },
+                "then": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "mobilitydcatap-theme:data-content-sub-category": {
+                          "allOf": [
+                            {"$ref": "#/$defs/singleLiteral"},
+                            {"$ref": "#/$defs/data-content-sub-category-of-SHARING_AND_HIRING_SERVICES"}
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "allOf": [
+                    {
+                      "required": ["mobilitydcatap-theme:data-content-category"],
+                      "properties": {
+                        "mobilitydcatap-theme:data-content-category": {"$ref": "#/$defs/data-content-category-is-CYCLE_NETWORK_DATA"}
+                      }
+                    }
+                  ]
+                },
+                "then": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "mobilitydcatap-theme:data-content-sub-category": {
+                          "allOf": [
+                            {"$ref": "#/$defs/singleLiteral"},
+                            {"$ref": "#/$defs/data-content-sub-category-of-CYCLE_NETWORK_DATA"}
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "allOf": [
+                    {
+                      "required": ["mobilitydcatap-theme:data-content-category"],
+                      "properties": {
+                        "mobilitydcatap-theme:data-content-category": {"$ref": "#/$defs/data-content-category-is-GENERAL_INFORMATION_FOR_TRIP-PLANNING"}
+                      }
+                    }
+                  ]
+                },
+                "then": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "mobilitydcatap-theme:data-content-sub-category": {
+                          "allOf": [
+                            {"$ref": "#/$defs/singleLiteral"},
+                            {"$ref": "#/$defs/data-content-sub-category-of-GENERAL_INFORMATION_FOR_TRIP-PLANNING"}
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "allOf": [
+                    {
+                      "required": ["mobilitydcatap-theme:data-content-category"],
+                      "properties": {
+                        "mobilitydcatap-theme:data-content-category": {"$ref": "#/$defs/data-content-category-is-STATIC_ROAD_NETWORK_DATA"}
+                      }
+                    }
+                  ]
+                },
+                "then": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "mobilitydcatap-theme:data-content-sub-category": {
+                          "allOf": [
+                            {"$ref": "#/$defs/singleLiteral"},
+                            {"$ref": "#/$defs/data-content-sub-category-of-STATIC_ROAD_NETWORK_DATA"}
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "allOf": [
+                    {
+                      "required": ["mobilitydcatap-theme:data-content-category"],
+                      "properties": {
+                        "mobilitydcatap-theme:data-content-category": {"$ref": "#/$defs/data-content-category-is-PEDESTRIAN_NETWORK_DATA"}
+                      }
+                    }
+                  ]
+                },
+                "then": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "mobilitydcatap-theme:data-content-sub-category": {
+                          "allOf": [
+                            {"$ref": "#/$defs/singleLiteral"},
+                            {"$ref": "#/$defs/data-content-sub-category-of-PEDESTRIAN_NETWORK_DATA"}
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "allOf": [
+                    {
+                      "required": ["mobilitydcatap-theme:data-content-category"],
+                      "properties": {
+                        "mobilitydcatap-theme:data-content-category": {"$ref": "#/$defs/data-content-category-is-TOLL_INFORMATION"}
+                      }
+                    }
+                  ]
+                },
+                "then": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "mobilitydcatap-theme:data-content-sub-category": {
+                          "allOf": [
+                            {"$ref": "#/$defs/singleLiteral"},
+                            {"$ref": "#/$defs/data-content-sub-category-of-TOLL_INFORMATION"}
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "allOf": [
+                    {
+                      "required": ["mobilitydcatap-theme:data-content-category"],
+                      "properties": {
+                        "mobilitydcatap-theme:data-content-category": {"$ref": "#/$defs/data-content-category-is-FREIGHT_AND_LOGISTICS"}
+                      }
+                    }
+                  ]
+                },
+                "then": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "mobilitydcatap-theme:data-content-sub-category": {
+                          "allOf": [
+                            {"$ref": "#/$defs/singleLiteral"},
+                            {"$ref": "#/$defs/data-content-sub-category-of-FREIGHT_AND_LOGISTICS"}
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "allOf": [
+                    {
+                      "required": ["mobilitydcatap-theme:data-content-category"],
+                      "properties": {
+                        "mobilitydcatap-theme:data-content-category": {"$ref": "#/$defs/data-content-category-is-AIR_AND_SPACE_TRAVEL"}
+                      }
+                    }
+                  ]
+                },
+                "then": {"allOf": [{"properties": {"mobilitydcatap-theme:data-content-sub-category": false}}]}
+              },
+              {
+                "if": {
+                  "allOf": [
+                    {
+                      "required": ["mobilitydcatap-theme:data-content-category"],
+                      "properties": {
+                        "mobilitydcatap-theme:data-content-category": {"$ref": "#/$defs/data-content-category-is-WATERWAYS_AND_WATER_BODIES"}
+                      }
+                    }
+                  ]
+                },
+                "then": {"allOf": [{"properties": {"mobilitydcatap-theme:data-content-sub-category": false}}]}
+              },
+              {
+                "if": {
+                  "allOf": [
+                    {
+                      "required": ["mobilitydcatap-theme:data-content-category"],
+                      "properties": {"mobilitydcatap-theme:data-content-category": {"$ref": "#/$defs/data-content-category-is-OTHER"}}
+                    }
+                  ]
+                },
+                "then": {"allOf": [{"properties": {"mobilitydcatap-theme:data-content-sub-category": false}}]}
+              }
+            ]
+          },
+          "else": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "mobilitydcatap-theme:data-content-category": {"allOf": [{"$ref": "#/$defs/singleLiteral"}, {"$ref": "#/$defs/data-content-category"}]},
+                "mobilitydcatap-theme:data-content-sub-category": {"$ref": "#/$defs/singleLiteral"}
+              },
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "allOf": [
+              {"contains": {"required": ["mobilitydcatap-theme:data-content-category"]}},
+              {
+                "if": {
+                  "contains": {
+                    "required": ["mobilitydcatap-theme:data-content-category"],
+                    "properties": {
+                      "mobilitydcatap-theme:data-content-category": {"$ref": "#/$defs/data-content-category-is-ROAD_EVENTS_AND_CONDITIONS"}
+                    }
+                  }
+                },
+                "then": {
+                  "items": {
+                    "properties": {
+                      "mobilitydcatap-theme:data-content-sub-category": {
+                        "allOf": [
+                          {"$ref": "#/$defs/singleLiteral"},
+                          {"$ref": "#/$defs/data-content-sub-category-of-ROAD_EVENTS_AND_CONDITIONS"}
+                        ]
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "contains": {
+                    "required": ["mobilitydcatap-theme:data-content-category"],
+                    "properties": {
+                      "mobilitydcatap-theme:data-content-category": {"$ref": "#/$defs/data-content-category-is-ROAD_WORK_INFORMATION"}
+                    }
+                  }
+                },
+                "then": {
+                  "items": {
+                    "properties": {
+                      "mobilitydcatap-theme:data-content-sub-category": {
+                        "allOf": [
+                          {"$ref": "#/$defs/singleLiteral"},
+                          {"$ref": "#/$defs/data-content-sub-category-of-ROAD_WORK_INFORMATION"}
+                        ]
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "contains": {
+                    "required": ["mobilitydcatap-theme:data-content-category"],
+                    "properties": {
+                      "mobilitydcatap-theme:data-content-category": {"$ref": "#/$defs/data-content-category-is-REAL_TIME_TRAFFIC_DATA"}
+                    }
+                  }
+                },
+                "then": {
+                  "items": {
+                    "properties": {
+                      "mobilitydcatap-theme:data-content-sub-category": {
+                        "allOf": [
+                          {"$ref": "#/$defs/singleLiteral"},
+                          {"$ref": "#/$defs/data-content-sub-category-of-REAL_TIME_TRAFFIC_DATA"}
+                        ]
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "contains": {
+                    "required": ["mobilitydcatap-theme:data-content-category"],
+                    "properties": {
+                      "mobilitydcatap-theme:data-content-category": {"$ref": "#/$defs/data-content-category-is-PARKING_SERVICE_AND_REST_AREA_INFORMATION"}
+                    }
+                  }
+                },
+                "then": {
+                  "items": {
+                    "properties": {
+                      "mobilitydcatap-theme:data-content-sub-category": {
+                        "allOf": [
+                          {"$ref": "#/$defs/singleLiteral"},
+                          {"$ref": "#/$defs/data-content-sub-category-of-PARKING_SERVICE_AND_REST_AREA_INFORMATION"}
+                        ]
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "contains": {
+                    "required": ["mobilitydcatap-theme:data-content-category"],
+                    "properties": {
+                      "mobilitydcatap-theme:data-content-category": {"$ref": "#/$defs/data-content-category-is-FILLING_AND_CHARGING_STATIONS"}
+                    }
+                  }
+                },
+                "then": {
+                  "items": {
+                    "properties": {
+                      "mobilitydcatap-theme:data-content-sub-category": {
+                        "allOf": [
+                          {"$ref": "#/$defs/singleLiteral"},
+                          {"$ref": "#/$defs/data-content-sub-category-of-FILLING_AND_CHARGING_STATIONS"}
+                        ]
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "contains": {
+                    "required": ["mobilitydcatap-theme:data-content-category"],
+                    "properties": {
+                      "mobilitydcatap-theme:data-content-category": {"$ref": "#/$defs/data-content-category-is-DYNAMIC_TRAFFIC_SIGNS_AND_REGULATIONS"}
+                    }
+                  }
+                },
+                "then": {
+                  "items": {
+                    "properties": {
+                      "mobilitydcatap-theme:data-content-sub-category": {
+                        "allOf": [
+                          {"$ref": "#/$defs/singleLiteral"},
+                          {"$ref": "#/$defs/data-content-sub-category-of-DYNAMIC_TRAFFIC_SIGNS_AND_REGULATIONS"}
+                        ]
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "contains": {
+                    "required": ["mobilitydcatap-theme:data-content-category"],
+                    "properties": {
+                      "mobilitydcatap-theme:data-content-category": {"$ref": "#/$defs/data-content-category-is-STATIC_TRAFFIC_SIGNS_AND_REGULATIONS"}
+                    }
+                  }
+                },
+                "then": {
+                  "items": {
+                    "properties": {
+                      "mobilitydcatap-theme:data-content-sub-category": {
+                        "allOf": [
+                          {"$ref": "#/$defs/singleLiteral"},
+                          {"$ref": "#/$defs/data-content-sub-category-of-STATIC_TRAFFIC_SIGNS_AND_REGULATIONS"}
+                        ]
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "contains": {
+                    "required": ["mobilitydcatap-theme:data-content-category"],
+                    "properties": {
+                      "mobilitydcatap-theme:data-content-category": {"$ref": "#/$defs/data-content-category-is-PUBLIC_TRANSPORT_SCHEDULED_TRANSPORT"}
+                    }
+                  }
+                },
+                "then": {
+                  "items": {
+                    "properties": {
+                      "mobilitydcatap-theme:data-content-sub-category": {
+                        "allOf": [
+                          {"$ref": "#/$defs/singleLiteral"},
+                          {"$ref": "#/$defs/data-content-sub-category-of-PUBLIC_TRANSPORT_SCHEDULED_TRANSPORT"}
+                        ]
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "contains": {
+                    "required": ["mobilitydcatap-theme:data-content-category"],
+                    "properties": {
+                      "mobilitydcatap-theme:data-content-category": {"$ref": "#/$defs/data-content-category-is-PUBLIC_TRANSPORT_NON_SCHEDULED_TRANSPORT"}
+                    }
+                  }
+                },
+                "then": {
+                  "items": {
+                    "properties": {
+                      "mobilitydcatap-theme:data-content-sub-category": {
+                        "allOf": [
+                          {"$ref": "#/$defs/singleLiteral"},
+                          {"$ref": "#/$defs/data-content-sub-category-of-PUBLIC_TRANSPORT_NON_SCHEDULED_TRANSPORT"}
+                        ]
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "contains": {
+                    "required": ["mobilitydcatap-theme:data-content-category"],
+                    "properties": {
+                      "mobilitydcatap-theme:data-content-category": {"$ref": "#/$defs/data-content-category-is-SHARING_AND_HIRING_SERVICES"}
+                    }
+                  }
+                },
+                "then": {
+                  "items": {
+                    "properties": {
+                      "mobilitydcatap-theme:data-content-sub-category": {
+                        "allOf": [
+                          {"$ref": "#/$defs/singleLiteral"},
+                          {"$ref": "#/$defs/data-content-sub-category-of-SHARING_AND_HIRING_SERVICES"}
+                        ]
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "contains": {
+                    "required": ["mobilitydcatap-theme:data-content-category"],
+                    "properties": {
+                      "mobilitydcatap-theme:data-content-category": {"$ref": "#/$defs/data-content-category-is-CYCLE_NETWORK_DATA"}
+                    }
+                  }
+                },
+                "then": {
+                  "items": {
+                    "properties": {
+                      "mobilitydcatap-theme:data-content-sub-category": {
+                        "allOf": [
+                          {"$ref": "#/$defs/singleLiteral"},
+                          {"$ref": "#/$defs/data-content-sub-category-of-CYCLE_NETWORK_DATA"}
+                        ]
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "contains": {
+                    "required": ["mobilitydcatap-theme:data-content-category"],
+                    "properties": {
+                      "mobilitydcatap-theme:data-content-category": {"$ref": "#/$defs/data-content-category-is-GENERAL_INFORMATION_FOR_TRIP-PLANNING"}
+                    }
+                  }
+                },
+                "then": {
+                  "items": {
+                    "properties": {
+                      "mobilitydcatap-theme:data-content-sub-category": {
+                        "allOf": [
+                          {"$ref": "#/$defs/singleLiteral"},
+                          {"$ref": "#/$defs/data-content-sub-category-of-GENERAL_INFORMATION_FOR_TRIP-PLANNING"}
+                        ]
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "contains": {
+                    "required": ["mobilitydcatap-theme:data-content-category"],
+                    "properties": {
+                      "mobilitydcatap-theme:data-content-category": {"$ref": "#/$defs/data-content-category-is-STATIC_ROAD_NETWORK_DATA"}
+                    }
+                  }
+                },
+                "then": {
+                  "items": {
+                    "properties": {
+                      "mobilitydcatap-theme:data-content-sub-category": {
+                        "allOf": [
+                          {"$ref": "#/$defs/singleLiteral"},
+                          {"$ref": "#/$defs/data-content-sub-category-of-STATIC_ROAD_NETWORK_DATA"}
+                        ]
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "contains": {
+                    "required": ["mobilitydcatap-theme:data-content-category"],
+                    "properties": {
+                      "mobilitydcatap-theme:data-content-category": {"$ref": "#/$defs/data-content-category-is-PEDESTRIAN_NETWORK_DATA"}
+                    }
+                  }
+                },
+                "then": {
+                  "items": {
+                    "properties": {
+                      "mobilitydcatap-theme:data-content-sub-category": {
+                        "allOf": [
+                          {"$ref": "#/$defs/singleLiteral"},
+                          {"$ref": "#/$defs/data-content-sub-category-of-PEDESTRIAN_NETWORK_DATA"}
+                        ]
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "contains": {
+                    "required": ["mobilitydcatap-theme:data-content-category"],
+                    "properties": {
+                      "mobilitydcatap-theme:data-content-category": {"$ref": "#/$defs/data-content-category-is-TOLL_INFORMATION"}
+                    }
+                  }
+                },
+                "then": {
+                  "items": {
+                    "properties": {
+                      "mobilitydcatap-theme:data-content-sub-category": {
+                        "allOf": [
+                          {"$ref": "#/$defs/singleLiteral"},
+                          {"$ref": "#/$defs/data-content-sub-category-of-TOLL_INFORMATION"}
+                        ]
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "contains": {
+                    "required": ["mobilitydcatap-theme:data-content-category"],
+                    "properties": {
+                      "mobilitydcatap-theme:data-content-category": {"$ref": "#/$defs/data-content-category-is-FREIGHT_AND_LOGISTICS"}
+                    }
+                  }
+                },
+                "then": {
+                  "items": {
+                    "properties": {
+                      "mobilitydcatap-theme:data-content-sub-category": {
+                        "allOf": [
+                          {"$ref": "#/$defs/singleLiteral"},
+                          {"$ref": "#/$defs/data-content-sub-category-of-FREIGHT_AND_LOGISTICS"}
+                        ]
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "contains": {
+                    "required": ["mobilitydcatap-theme:data-content-category"],
+                    "properties": {
+                      "mobilitydcatap-theme:data-content-category": {"$ref": "#/$defs/data-content-category-is-AIR_AND_SPACE_TRAVEL"}
+                    }
+                  }
+                },
+                "then": {"items": {"properties": {"mobilitydcatap-theme:data-content-sub-category": false}}}
+              },
+              {
+                "if": {
+                  "contains": {
+                    "required": ["mobilitydcatap-theme:data-content-category"],
+                    "properties": {
+                      "mobilitydcatap-theme:data-content-category": {"$ref": "#/$defs/data-content-category-is-WATERWAYS_AND_WATER_BODIES"}
+                    }
+                  }
+                },
+                "then": {"items": {"properties": {"mobilitydcatap-theme:data-content-sub-category": false}}}
+              },
+              {
+                "if": {
+                  "contains": {
+                    "required": ["mobilitydcatap-theme:data-content-category"],
+                    "properties": {"mobilitydcatap-theme:data-content-category": {"$ref": "#/$defs/data-content-category-is-OTHER"}}
+                  }
+                },
+                "then": {"items": {"properties": {"mobilitydcatap-theme:data-content-sub-category": false}}}
+              }
+            ]
+          }
+        },
+        "mobilitydcatap:mobilityDataStandard": {
+          "if": {"type": "object"},
+          "then": {
+            "type": "object",
+            "properties": {
+              "@id": {"type": "string"},
+              "mobilitydcatap:schema": {
+                "if": {"type": "object"},
+                "then": {
+                  "type": "object",
+                  "properties": {"dcat:downloadURL": {"$ref": "#/$defs/literal"}, "rdf:Literal": {"$ref": "#/$defs/literal"}},
+                  "additionalProperties": false
+                },
+                "else": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {"dcat:downloadURL": {"$ref": "#/$defs/literal"}, "rdf:Literal": {"$ref": "#/$defs/literal"}},
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          "else": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "@id": {"type": "string"},
+                "mobilitydcatap:schema": {
+                  "if": {"type": "object"},
+                  "then": {
+                    "type": "object",
+                    "properties": {"dcat:downloadURL": {"$ref": "#/$defs/literal"}, "rdf:Literal": {"$ref": "#/$defs/literal"}},
+                    "additionalProperties": false
+                  },
+                  "else": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {"dcat:downloadURL": {"$ref": "#/$defs/literal"}, "rdf:Literal": {"$ref": "#/$defs/literal"}},
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "mobilitydcatap:transportMode": {"allOf": [{"$ref": "#/$defs/singleLiteral"}, {"$ref": "#/$defs/transportMode"}]},
+        "mobilitydcatap:georeferencingMethod": {"$ref": "#/$defs/literal"},
+        "adms:sample": {"$ref": "#/$defs/literal"},
+        "additionalProperties": {
+          "if": {"type": "object"},
+          "then": {
+            "type": "object",
+            "properties": {
+              "onrequest": {"$ref": "#/$defs/literal"},
+              "edc:onrequest": {"$ref": "#/$defs/literal"},
+              "email": {"$ref": "#/$defs/literal"},
+              "edc:email": {"$ref": "#/$defs/literal"},
+              "preferred_subject": {"$ref": "#/$defs/literal"},
+              "edc:preferred_subject": {"$ref": "#/$defs/literal"},
+              "manual_approval": {"$ref": "#/$defs/literal"},
+              "edc:manual_approval": {"$ref": "#/$defs/literal"}
+            },
+            "additionalProperties": false
+          },
+          "else": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "onrequest": {"$ref": "#/$defs/literal"},
+                "edc:onrequest": {"$ref": "#/$defs/literal"},
+                "email": {"$ref": "#/$defs/literal"},
+                "edc:email": {"$ref": "#/$defs/literal"},
+                "preferred_subject": {"$ref": "#/$defs/literal"},
+                "edc:preferred_subject": {"$ref": "#/$defs/literal"},
+                "manual_approval": {"$ref": "#/$defs/literal"},
+                "edc:manual_approval": {"$ref": "#/$defs/literal"}
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "edc:additionalProperties": {
+          "if": {"type": "object"},
+          "then": {
+            "type": "object",
+            "properties": {
+              "onrequest": {"$ref": "#/$defs/literal"},
+              "edc:onrequest": {"$ref": "#/$defs/literal"},
+              "email": {"$ref": "#/$defs/literal"},
+              "edc:email": {"$ref": "#/$defs/literal"},
+              "preferred_subject": {"$ref": "#/$defs/literal"},
+              "edc:preferred_subject": {"$ref": "#/$defs/literal"},
+              "manual_approval": {"$ref": "#/$defs/literal"},
+              "edc:manual_approval": {"$ref": "#/$defs/literal"}
+            },
+            "additionalProperties": false
+          },
+          "else": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "onrequest": {"$ref": "#/$defs/literal"},
+                "edc:onrequest": {"$ref": "#/$defs/literal"},
+                "email": {"$ref": "#/$defs/literal"},
+                "edc:email": {"$ref": "#/$defs/literal"},
+                "preferred_subject": {"$ref": "#/$defs/literal"},
+                "edc:preferred_subject": {"$ref": "#/$defs/literal"},
+                "manual_approval": {"$ref": "#/$defs/literal"},
+                "edc:manual_approval": {"$ref": "#/$defs/literal"}
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "data-content-category-values": {
+      "enum": [
+        "ROAD_EVENTS_AND_CONDITIONS", "ROAD_WORK_INFORMATION", "REAL_TIME_TRAFFIC_DATA",
+        "PARKING_SERVICE_AND_REST_AREA_INFORMATION", "FILLING_AND_CHARGING_STATIONS",
+        "DYNAMIC_TRAFFIC_SIGNS_AND_REGULATIONS", "STATIC_TRAFFIC_SIGNS_AND_REGULATIONS",
+        "PUBLIC_TRANSPORT_SCHEDULED_TRANSPORT", "PUBLIC_TRANSPORT_NON_SCHEDULED_TRANSPORT",
+        "SHARING_AND_HIRING_SERVICES", "CYCLE_NETWORK_DATA", "GENERAL_INFORMATION_FOR_TRIP-PLANNING",
+        "STATIC_ROAD_NETWORK_DATA", "PEDESTRIAN_NETWORK_DATA", "TOLL_INFORMATION", "FREIGHT_AND_LOGISTICS",
+        "AIR_AND_SPACE_TRAVEL", "WATERWAYS_AND_WATER_BODIES", "OTHER"
+      ]
+    },
+    "data-content-category": {
+      "anyOf": [
+        {"$ref": "#/$defs/data-content-category-values"},
+        {
+          "type": "object",
+          "required": ["@value"],
+          "properties": {"@value": {"$ref": "#/$defs/data-content-category-values"}}
+        },
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {"$ref": "#/$defs/data-content-category-values"},
+              {
+                "type": "object",
+                "required": ["@value"],
+                "properties": {"@value": {"$ref": "#/$defs/data-content-category-values"}}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "data-content-category-is-ROAD_EVENTS_AND_CONDITIONS": {
+      "anyOf": [
+        {"const": "ROAD_EVENTS_AND_CONDITIONS"},
+        {"type": "object", "required": ["@value"], "properties": {"@value": {"const": "ROAD_EVENTS_AND_CONDITIONS"}}},
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {"const": "ROAD_EVENTS_AND_CONDITIONS"},
+              {
+                "type": "object",
+                "required": ["@value"],
+                "properties": {"@value": {"const": "ROAD_EVENTS_AND_CONDITIONS"}}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "data-content-sub-category-of-ROAD_EVENTS_AND_CONDITIONS-values": {"enum": ["ACCIDENTS_AND_INCIDENTS", "POOR_ROAD_CONDITIONS", "ROAD_WEATHER_CONDITIONS", "HAZARD_WARNINGS"]},
+    "data-content-sub-category-of-ROAD_EVENTS_AND_CONDITIONS": {
+      "anyOf": [
+        {"$ref": "#/$defs/data-content-sub-category-of-ROAD_EVENTS_AND_CONDITIONS-values"},
+        {
+          "type": "object",
+          "required": ["@value"],
+          "properties": {"@value": {"$ref": "#/$defs/data-content-sub-category-of-ROAD_EVENTS_AND_CONDITIONS-values"}}
+        },
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {"$ref": "#/$defs/data-content-sub-category-of-ROAD_EVENTS_AND_CONDITIONS-values"},
+              {
+                "type": "object",
+                "required": ["@value"],
+                "properties": {"@value": {"$ref": "#/$defs/data-content-sub-category-of-ROAD_EVENTS_AND_CONDITIONS-values"}}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "data-content-category-is-ROAD_WORK_INFORMATION": {
+      "anyOf": [
+        {"const": "ROAD_WORK_INFORMATION"},
+        {"type": "object", "required": ["@value"], "properties": {"@value": {"const": "ROAD_WORK_INFORMATION"}}},
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {"const": "ROAD_WORK_INFORMATION"},
+              {"type": "object", "required": ["@value"], "properties": {"@value": {"const": "ROAD_WORK_INFORMATION"}}}
+            ]
+          }
+        }
+      ]
+    },
+    "data-content-sub-category-of-ROAD_WORK_INFORMATION-values": {"enum": ["LONG_TERM_ROAD_WORKS", "SHORT_TERM_ROAD_WORKS"]},
+    "data-content-sub-category-of-ROAD_WORK_INFORMATION": {
+      "anyOf": [
+        {"$ref": "#/$defs/data-content-sub-category-of-ROAD_WORK_INFORMATION-values"},
+        {
+          "type": "object",
+          "required": ["@value"],
+          "properties": {"@value": {"$ref": "#/$defs/data-content-sub-category-of-ROAD_WORK_INFORMATION-values"}}
+        },
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {"$ref": "#/$defs/data-content-sub-category-of-ROAD_WORK_INFORMATION-values"},
+              {
+                "type": "object",
+                "required": ["@value"],
+                "properties": {"@value": {"$ref": "#/$defs/data-content-sub-category-of-ROAD_WORK_INFORMATION-values"}}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "data-content-category-is-REAL_TIME_TRAFFIC_DATA": {
+      "anyOf": [
+        {"const": "REAL_TIME_TRAFFIC_DATA"},
+        {"type": "object", "required": ["@value"], "properties": {"@value": {"const": "REAL_TIME_TRAFFIC_DATA"}}},
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {"const": "REAL_TIME_TRAFFIC_DATA"},
+              {"type": "object", "required": ["@value"], "properties": {"@value": {"const": "REAL_TIME_TRAFFIC_DATA"}}}
+            ]
+          }
+        }
+      ]
+    },
+    "data-content-sub-category-of-REAL_TIME_TRAFFIC_DATA-values": {
+      "enum": [
+        "CURRENT_TRAVEL_TIME", "EXPECTED_DELAYS", "LOCATION_AND_LENGTH_OF_QUEUES", "PREDICTED_TRAVEL_TIME", "SPEED",
+        "TRAFFIC_DATA_AT_BORDER_CROSSINGS_TO_THIRD_COUNTRIES", "TRAFFIC_VOLUME",
+        "WAITING_TIME_AT_BORDER_CROSSINGS_TO_NON-EU_MEMBER_STATES"
+      ]
+    },
+    "data-content-sub-category-of-REAL_TIME_TRAFFIC_DATA": {
+      "anyOf": [
+        {"$ref": "#/$defs/data-content-sub-category-of-REAL_TIME_TRAFFIC_DATA-values"},
+        {
+          "type": "object",
+          "required": ["@value"],
+          "properties": {"@value": {"$ref": "#/$defs/data-content-sub-category-of-REAL_TIME_TRAFFIC_DATA-values"}}
+        },
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {"$ref": "#/$defs/data-content-sub-category-of-REAL_TIME_TRAFFIC_DATA-values"},
+              {
+                "type": "object",
+                "required": ["@value"],
+                "properties": {"@value": {"$ref": "#/$defs/data-content-sub-category-of-REAL_TIME_TRAFFIC_DATA-values"}}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "data-content-category-is-PARKING_SERVICE_AND_REST_AREA_INFORMATION": {
+      "anyOf": [
+        {"const": "PARKING_SERVICE_AND_REST_AREA_INFORMATION"},
+        {
+          "type": "object",
+          "required": ["@value"],
+          "properties": {"@value": {"const": "PARKING_SERVICE_AND_REST_AREA_INFORMATION"}}
+        },
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {"const": "PARKING_SERVICE_AND_REST_AREA_INFORMATION"},
+              {
+                "type": "object",
+                "required": ["@value"],
+                "properties": {"@value": {"const": "PARKING_SERVICE_AND_REST_AREA_INFORMATION"}}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "data-content-sub-category-of-PARKING_SERVICE_AND_REST_AREA_INFORMATION-values": {
+      "enum": [
+        "BIKE_PARKING_LOCATIONS", "CAR_PARKING_AVAILABILITY", "CAR_PARKING_LOCATIONS_AND_CONDITIONS",
+        "PARK_AND_RIDE_STOPS", "SERVICE_AND_REST_AREA_AVAILABILITY", "SERVICE_AND_REST_AREA_LOCATIONS_AND_CONDITIONS",
+        "TRUCK_PARKING_AVAILABILITY", "TRUCK_PARKING_LOCATIONS_AND_CONDITIONS"
+      ]
+    },
+    "data-content-sub-category-of-PARKING_SERVICE_AND_REST_AREA_INFORMATION": {
+      "anyOf": [
+        {"$ref": "#/$defs/data-content-sub-category-of-PARKING_SERVICE_AND_REST_AREA_INFORMATION-values"},
+        {
+          "type": "object",
+          "required": ["@value"],
+          "properties": {"@value": {"$ref": "#/$defs/data-content-sub-category-of-PARKING_SERVICE_AND_REST_AREA_INFORMATION-values"}}
+        },
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {"$ref": "#/$defs/data-content-sub-category-of-PARKING_SERVICE_AND_REST_AREA_INFORMATION-values"},
+              {
+                "type": "object",
+                "required": ["@value"],
+                "properties": {
+                  "@value": {"$ref": "#/$defs/data-content-sub-category-of-PARKING_SERVICE_AND_REST_AREA_INFORMATION-values"}
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "data-content-category-is-FILLING_AND_CHARGING_STATIONS": {
+      "anyOf": [
+        {"const": "FILLING_AND_CHARGING_STATIONS"},
+        {"type": "object", "required": ["@value"], "properties": {"@value": {"const": "FILLING_AND_CHARGING_STATIONS"}}},
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {"const": "FILLING_AND_CHARGING_STATIONS"},
+              {
+                "type": "object",
+                "required": ["@value"],
+                "properties": {"@value": {"const": "FILLING_AND_CHARGING_STATIONS"}}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "data-content-sub-category-of-FILLING_AND_CHARGING_STATIONS-values": {
+      "enum": [
+        "AVAILABILITY_OF_CHARGING_POINTS_FOR_ELECTRIC_VEHICLES", "LOCATION_AND_CONDITIONS_OF_CHARGING_POINTS",
+        "AVAILABILITY_OF_FILLING_STATIONS", "LOCATION_AND_CONDITIONS_OF_FILLING_STATIONS"
+      ]
+    },
+    "data-content-sub-category-of-FILLING_AND_CHARGING_STATIONS": {
+      "anyOf": [
+        {"$ref": "#/$defs/data-content-sub-category-of-FILLING_AND_CHARGING_STATIONS-values"},
+        {
+          "type": "object",
+          "required": ["@value"],
+          "properties": {"@value": {"$ref": "#/$defs/data-content-sub-category-of-FILLING_AND_CHARGING_STATIONS-values"}}
+        },
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {"$ref": "#/$defs/data-content-sub-category-of-FILLING_AND_CHARGING_STATIONS-values"},
+              {
+                "type": "object",
+                "required": ["@value"],
+                "properties": {"@value": {"$ref": "#/$defs/data-content-sub-category-of-FILLING_AND_CHARGING_STATIONS-values"}}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "data-content-category-is-DYNAMIC_TRAFFIC_SIGNS_AND_REGULATIONS": {
+      "anyOf": [
+        {"const": "DYNAMIC_TRAFFIC_SIGNS_AND_REGULATIONS"},
+        {
+          "type": "object",
+          "required": ["@value"],
+          "properties": {"@value": {"const": "DYNAMIC_TRAFFIC_SIGNS_AND_REGULATIONS"}}
+        },
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {"const": "DYNAMIC_TRAFFIC_SIGNS_AND_REGULATIONS"},
+              {
+                "type": "object",
+                "required": ["@value"],
+                "properties": {"@value": {"const": "DYNAMIC_TRAFFIC_SIGNS_AND_REGULATIONS"}}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "data-content-sub-category-of-DYNAMIC_TRAFFIC_SIGNS_AND_REGULATIONS-values": {
+      "enum": [
+        "BRIDGE_CLOSURES_AND_ACCESS_CONDITIONS", "DIRECTION_OF_TRAVEL_ON_REVERSIBLE_LANES",
+        "DYNAMIC_OVERTAKING_BANS_ON_HEAVY_GOODS_VEHICLES", "DYNAMIC_SPEED_LIMITS",
+        "LANE_CLOSURES_AND_ACCESS_CONDITIONS", "OTHER_ACCESS_RESTRICTIONS_AND_TRAFFIC_REGULATIONS",
+        "OTHER_TEMPORARY_TRAFFIC_MANAGEMENT_MEASURES_OR_PLANS", "ROAD_CLOSURES_AND_ACCESS_CONDITIONS",
+        "TUNNEL_CLOSURES_AND_ACCESS_CONDITIONS"
+      ]
+    },
+    "data-content-sub-category-of-DYNAMIC_TRAFFIC_SIGNS_AND_REGULATIONS": {
+      "anyOf": [
+        {"$ref": "#/$defs/data-content-sub-category-of-DYNAMIC_TRAFFIC_SIGNS_AND_REGULATIONS-values"},
+        {
+          "type": "object",
+          "required": ["@value"],
+          "properties": {"@value": {"$ref": "#/$defs/data-content-sub-category-of-DYNAMIC_TRAFFIC_SIGNS_AND_REGULATIONS-values"}}
+        },
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {"$ref": "#/$defs/data-content-sub-category-of-DYNAMIC_TRAFFIC_SIGNS_AND_REGULATIONS-values"},
+              {
+                "type": "object",
+                "required": ["@value"],
+                "properties": {
+                  "@value": {"$ref": "#/$defs/data-content-sub-category-of-DYNAMIC_TRAFFIC_SIGNS_AND_REGULATIONS-values"}
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "data-content-category-is-STATIC_TRAFFIC_SIGNS_AND_REGULATIONS": {
+      "anyOf": [
+        {"const": "STATIC_TRAFFIC_SIGNS_AND_REGULATIONS"},
+        {
+          "type": "object",
+          "required": ["@value"],
+          "properties": {"@value": {"const": "STATIC_TRAFFIC_SIGNS_AND_REGULATIONS"}}
+        },
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {"const": "STATIC_TRAFFIC_SIGNS_AND_REGULATIONS"},
+              {
+                "type": "object",
+                "required": ["@value"],
+                "properties": {"@value": {"const": "STATIC_TRAFFIC_SIGNS_AND_REGULATIONS"}}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "data-content-sub-category-of-STATIC_TRAFFIC_SIGNS_AND_REGULATIONS-values": {
+      "enum": [
+        "BRIDGE_ACCESS_CONDITIONS", "OTHER_STATIC_TRAFFIC_SIGNS", "OTHER_TRAFFIC_REGULATIONS",
+        "PERMANENT_ACCESS_RESTRICTIONS", "SPEED_LIMITS", "TRAFFIC_CIRCULATION_PLANS", "TUNNEL_ACCESS_CONDITIONS"
+      ]
+    },
+    "data-content-sub-category-of-STATIC_TRAFFIC_SIGNS_AND_REGULATIONS": {
+      "anyOf": [
+        {"$ref": "#/$defs/data-content-sub-category-of-STATIC_TRAFFIC_SIGNS_AND_REGULATIONS-values"},
+        {
+          "type": "object",
+          "required": ["@value"],
+          "properties": {"@value": {"$ref": "#/$defs/data-content-sub-category-of-STATIC_TRAFFIC_SIGNS_AND_REGULATIONS-values"}}
+        },
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {"$ref": "#/$defs/data-content-sub-category-of-STATIC_TRAFFIC_SIGNS_AND_REGULATIONS-values"},
+              {
+                "type": "object",
+                "required": ["@value"],
+                "properties": {"@value": {"$ref": "#/$defs/data-content-sub-category-of-STATIC_TRAFFIC_SIGNS_AND_REGULATIONS-values"}}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "data-content-category-is-PUBLIC_TRANSPORT_SCHEDULED_TRANSPORT": {
+      "anyOf": [
+        {"const": "PUBLIC_TRANSPORT_SCHEDULED_TRANSPORT"},
+        {
+          "type": "object",
+          "required": ["@value"],
+          "properties": {"@value": {"const": "PUBLIC_TRANSPORT_SCHEDULED_TRANSPORT"}}
+        },
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {"const": "PUBLIC_TRANSPORT_SCHEDULED_TRANSPORT"},
+              {
+                "type": "object",
+                "required": ["@value"],
+                "properties": {"@value": {"const": "PUBLIC_TRANSPORT_SCHEDULED_TRANSPORT"}}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "data-content-sub-category-of-PUBLIC_TRANSPORT_SCHEDULED_TRANSPORT-values": {
+      "enum": [
+        "BASIC_COMMERCIAL_CONDITIONS", "BASIC_COMMON_STANDARD_FARES", "COMMON_FARE_PRODUCTS", "CONNECTION_LINKS",
+        "DISRUPTIONS_DELAYS_CANCELLATIONS", "ENVIRONMENTAL_STANDARDS_FOR_VEHICLES", "HOURS_OF_OPERATION",
+        "NETWORK_TOPOLOGY_AND_ROUTES_LINES", "OPERATIONAL_CALENDAR", "PASSENGER_CLASSES",
+        "PLANNED_INTERCHANGES_BETWEEN_SCHEDULED_SERVICES", "PURCHASE_INFORMATION",
+        "REAL_TIME_ESTIMATED_DEPARTURE_AND_ARRIVAL_TIMES", "SPECIAL_FARE_PRODUCTS",
+        "STOP_FACILITIES_ACCESSIBILITY_AND_PATHS_WITHIN_FACILITY", "STOP_FACILITIES_GEOMETRY_AND_MAP_LAYOUT",
+        "STOP_FACILITIES_LOCATION_AND_FEATURES", "STOP_FACILITIES_STATUS_OF_FEATURES", "TIMETABLES_STATIC",
+        "TRANSPORT_OPERATORS", "VEHICLE_DETAILS"
+      ]
+    },
+    "data-content-sub-category-of-PUBLIC_TRANSPORT_SCHEDULED_TRANSPORT": {
+      "anyOf": [
+        {"$ref": "#/$defs/data-content-sub-category-of-PUBLIC_TRANSPORT_SCHEDULED_TRANSPORT-values"},
+        {
+          "type": "object",
+          "required": ["@value"],
+          "properties": {"@value": {"$ref": "#/$defs/data-content-sub-category-of-PUBLIC_TRANSPORT_SCHEDULED_TRANSPORT-values"}}
+        },
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {"$ref": "#/$defs/data-content-sub-category-of-PUBLIC_TRANSPORT_SCHEDULED_TRANSPORT-values"},
+              {
+                "type": "object",
+                "required": ["@value"],
+                "properties": {"@value": {"$ref": "#/$defs/data-content-sub-category-of-PUBLIC_TRANSPORT_SCHEDULED_TRANSPORT-values"}}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "data-content-category-is-PUBLIC_TRANSPORT_NON_SCHEDULED_TRANSPORT": {
+      "anyOf": [
+        {"const": "PUBLIC_TRANSPORT_NON_SCHEDULED_TRANSPORT"},
+        {
+          "type": "object",
+          "required": ["@value"],
+          "properties": {"@value": {"const": "PUBLIC_TRANSPORT_NON_SCHEDULED_TRANSPORT"}}
+        },
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {"const": "PUBLIC_TRANSPORT_NON_SCHEDULED_TRANSPORT"},
+              {
+                "type": "object",
+                "required": ["@value"],
+                "properties": {"@value": {"const": "PUBLIC_TRANSPORT_NON_SCHEDULED_TRANSPORT"}}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "data-content-sub-category-of-PUBLIC_TRANSPORT_NON_SCHEDULED_TRANSPORT-values": {
+      "enum": [
+        "ACCESIBILITY_INFORMATION_FOR_VEHICLES", "ENVIRONMENTAL_STANDARDS_FOR_VEHICLES", "FARES",
+        "LOCATIONS_AND_STATIONS", "PROVIDER_DATA", "RESERVATION_AND_PURCHASE_OPTIONS",
+        "SERVICE_AREAS_AND_SERVICE_TIMES"
+      ]
+    },
+    "data-content-sub-category-of-PUBLIC_TRANSPORT_NON_SCHEDULED_TRANSPORT": {
+      "anyOf": [
+        {"$ref": "#/$defs/data-content-sub-category-of-PUBLIC_TRANSPORT_NON_SCHEDULED_TRANSPORT-values"},
+        {
+          "type": "object",
+          "required": ["@value"],
+          "properties": {"@value": {"$ref": "#/$defs/data-content-sub-category-of-PUBLIC_TRANSPORT_NON_SCHEDULED_TRANSPORT-values"}}
+        },
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {"$ref": "#/$defs/data-content-sub-category-of-PUBLIC_TRANSPORT_NON_SCHEDULED_TRANSPORT-values"},
+              {
+                "type": "object",
+                "required": ["@value"],
+                "properties": {
+                  "@value": {"$ref": "#/$defs/data-content-sub-category-of-PUBLIC_TRANSPORT_NON_SCHEDULED_TRANSPORT-values"}
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "data-content-category-is-SHARING_AND_HIRING_SERVICES": {
+      "anyOf": [
+        {"const": "SHARING_AND_HIRING_SERVICES"},
+        {"type": "object", "required": ["@value"], "properties": {"@value": {"const": "SHARING_AND_HIRING_SERVICES"}}},
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {"const": "SHARING_AND_HIRING_SERVICES"},
+              {
+                "type": "object",
+                "required": ["@value"],
+                "properties": {"@value": {"const": "SHARING_AND_HIRING_SERVICES"}}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "data-content-sub-category-of-SHARING_AND_HIRING_SERVICES-values": {
+      "enum": [
+        "BIKE_HIRING_AVAILABILITY", "BIKE_HIRING_STATIONS", "BIKE_SHARING_AVAILABILITY",
+        "BIKE_SHARING_LOCATIONS_AND_STATIONS", "CAR_HIRING_STATIONS", "CAR_HIRING_AVAILABILITY",
+        "CAR_SHARING_AVAILABILITY", "CAR_SHARING_LOCATIONS_AND_STATIONS", "ENVIRONMENTAL_STANDARDS_FOR_VEHICLES",
+        "E_SCOOTER_SHARING_AVAILABILITY", "E_SCOOTER_SHARING_LOCATIONS_AND_STATIONS", "PAYMENT_METHODS"
+      ]
+    },
+    "data-content-sub-category-of-SHARING_AND_HIRING_SERVICES": {
+      "anyOf": [
+        {"$ref": "#/$defs/data-content-sub-category-of-SHARING_AND_HIRING_SERVICES-values"},
+        {
+          "type": "object",
+          "required": ["@value"],
+          "properties": {"@value": {"$ref": "#/$defs/data-content-sub-category-of-SHARING_AND_HIRING_SERVICES-values"}}
+        },
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {"$ref": "#/$defs/data-content-sub-category-of-SHARING_AND_HIRING_SERVICES-values"},
+              {
+                "type": "object",
+                "required": ["@value"],
+                "properties": {"@value": {"$ref": "#/$defs/data-content-sub-category-of-SHARING_AND_HIRING_SERVICES-values"}}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "data-content-category-is-CYCLE_NETWORK_DATA": {
+      "anyOf": [
+        {"const": "CYCLE_NETWORK_DATA"},
+        {"type": "object", "required": ["@value"], "properties": {"@value": {"const": "CYCLE_NETWORK_DATA"}}},
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {"const": "CYCLE_NETWORK_DATA"},
+              {"type": "object", "required": ["@value"], "properties": {"@value": {"const": "CYCLE_NETWORK_DATA"}}}
+            ]
+          }
+        }
+      ]
+    },
+    "data-content-sub-category-of-CYCLE_NETWORK_DATA-values": {"enum": ["NETWORK_CLOSURES_DIVERSIONS", "NETWORK_DETAILED_ATTRIBUTES", "NETWORK_GEOMETRY_AND_LANE_CHARACTER"]},
+    "data-content-sub-category-of-CYCLE_NETWORK_DATA": {
+      "anyOf": [
+        {"$ref": "#/$defs/data-content-sub-category-of-CYCLE_NETWORK_DATA-values"},
+        {
+          "type": "object",
+          "required": ["@value"],
+          "properties": {"@value": {"$ref": "#/$defs/data-content-sub-category-of-CYCLE_NETWORK_DATA-values"}}
+        },
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {"$ref": "#/$defs/data-content-sub-category-of-CYCLE_NETWORK_DATA-values"},
+              {
+                "type": "object",
+                "required": ["@value"],
+                "properties": {"@value": {"$ref": "#/$defs/data-content-sub-category-of-CYCLE_NETWORK_DATA-values"}}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "data-content-category-is-GENERAL_INFORMATION_FOR_TRIP-PLANNING": {
+      "anyOf": [
+        {"const": "GENERAL_INFORMATION_FOR_TRIP-PLANNING"},
+        {
+          "type": "object",
+          "required": ["@value"],
+          "properties": {"@value": {"const": "GENERAL_INFORMATION_FOR_TRIP-PLANNING"}}
+        },
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {"const": "GENERAL_INFORMATION_FOR_TRIP-PLANNING"},
+              {
+                "type": "object",
+                "required": ["@value"],
+                "properties": {"@value": {"const": "GENERAL_INFORMATION_FOR_TRIP-PLANNING"}}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "data-content-sub-category-of-GENERAL_INFORMATION_FOR_TRIP-PLANNING-values": {
+      "enum": [
+        "ADDRESS_IDENTIFIERS", "PARAMETERS_NEEDED_TO_CALCULATE_COSTS",
+        "PARAMETERS_NEEDED_TO_CALCULATE_ENVIRONMENTAL_FACTORS", "POINTS_OF_INTERESTS", "TOPOGRAPHIC_PLACES"
+      ]
+    },
+    "data-content-sub-category-of-GENERAL_INFORMATION_FOR_TRIP-PLANNING": {
+      "anyOf": [
+        {"$ref": "#/$defs/data-content-sub-category-of-GENERAL_INFORMATION_FOR_TRIP-PLANNING-values"},
+        {
+          "type": "object",
+          "required": ["@value"],
+          "properties": {"@value": {"$ref": "#/$defs/data-content-sub-category-of-GENERAL_INFORMATION_FOR_TRIP-PLANNING-values"}}
+        },
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {"$ref": "#/$defs/data-content-sub-category-of-GENERAL_INFORMATION_FOR_TRIP-PLANNING-values"},
+              {
+                "type": "object",
+                "required": ["@value"],
+                "properties": {
+                  "@value": {"$ref": "#/$defs/data-content-sub-category-of-GENERAL_INFORMATION_FOR_TRIP-PLANNING-values"}
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "data-content-category-is-STATIC_ROAD_NETWORK_DATA": {
+      "anyOf": [
+        {"const": "STATIC_ROAD_NETWORK_DATA"},
+        {"type": "object", "required": ["@value"], "properties": {"@value": {"const": "STATIC_ROAD_NETWORK_DATA"}}},
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {"const": "STATIC_ROAD_NETWORK_DATA"},
+              {
+                "type": "object",
+                "required": ["@value"],
+                "properties": {"@value": {"const": "STATIC_ROAD_NETWORK_DATA"}}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "data-content-sub-category-of-STATIC_ROAD_NETWORK_DATA-values": {"enum": ["GEOMETRY", "GRADIENTS", "JUNCTIONS", "NUMBER_OF_LANES", "ROAD_CLASSIFICATION", "ROAD_WIDTH"]},
+    "data-content-sub-category-of-STATIC_ROAD_NETWORK_DATA": {
+      "anyOf": [
+        {"$ref": "#/$defs/data-content-sub-category-of-STATIC_ROAD_NETWORK_DATA-values"},
+        {
+          "type": "object",
+          "required": ["@value"],
+          "properties": {"@value": {"$ref": "#/$defs/data-content-sub-category-of-STATIC_ROAD_NETWORK_DATA-values"}}
+        },
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {"$ref": "#/$defs/data-content-sub-category-of-STATIC_ROAD_NETWORK_DATA-values"},
+              {
+                "type": "object",
+                "required": ["@value"],
+                "properties": {"@value": {"$ref": "#/$defs/data-content-sub-category-of-STATIC_ROAD_NETWORK_DATA-values"}}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "data-content-category-is-PEDESTRIAN_NETWORK_DATA": {
+      "anyOf": [
+        {"const": "PEDESTRIAN_NETWORK_DATA"},
+        {"type": "object", "required": ["@value"], "properties": {"@value": {"const": "PEDESTRIAN_NETWORK_DATA"}}},
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {"const": "PEDESTRIAN_NETWORK_DATA"},
+              {"type": "object", "required": ["@value"], "properties": {"@value": {"const": "PEDESTRIAN_NETWORK_DATA"}}}
+            ]
+          }
+        }
+      ]
+    },
+    "data-content-sub-category-of-PEDESTRIAN_NETWORK_DATA-values": {"enum": ["PEDESTRIAN_ACCESSIBILITY_FACILITIES", "PEDESTRIAN_NETWORK_GEOMETRY"]},
+    "data-content-sub-category-of-PEDESTRIAN_NETWORK_DATA": {
+      "anyOf": [
+        {"$ref": "#/$defs/data-content-sub-category-of-PEDESTRIAN_NETWORK_DATA-values"},
+        {
+          "type": "object",
+          "required": ["@value"],
+          "properties": {"@value": {"$ref": "#/$defs/data-content-sub-category-of-PEDESTRIAN_NETWORK_DATA-values"}}
+        },
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {"$ref": "#/$defs/data-content-sub-category-of-PEDESTRIAN_NETWORK_DATA-values"},
+              {
+                "type": "object",
+                "required": ["@value"],
+                "properties": {"@value": {"$ref": "#/$defs/data-content-sub-category-of-PEDESTRIAN_NETWORK_DATA-values"}}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "data-content-category-is-TOLL_INFORMATION": {
+      "anyOf": [
+        {"const": "TOLL_INFORMATION"},
+        {"type": "object", "required": ["@value"], "properties": {"@value": {"const": "TOLL_INFORMATION"}}},
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {"const": "TOLL_INFORMATION"},
+              {"type": "object", "required": ["@value"], "properties": {"@value": {"const": "TOLL_INFORMATION"}}}
+            ]
+          }
+        }
+      ]
+    },
+    "data-content-sub-category-of-TOLL_INFORMATION-values": {
+      "enum": [
+        "APPLICABLE_ROAD_USER_CHARGES_AND_PAYMENT_METHODS", "IDENTIFICATION_OF_TOLLED_ROADS",
+        "LOCATION_OF_TOLLING_STATIONS", "PAYMENT_METHODS_FOR_TOLLS"
+      ]
+    },
+    "data-content-sub-category-of-TOLL_INFORMATION": {
+      "anyOf": [
+        {"$ref": "#/$defs/data-content-sub-category-of-TOLL_INFORMATION-values"},
+        {
+          "type": "object",
+          "required": ["@value"],
+          "properties": {"@value": {"$ref": "#/$defs/data-content-sub-category-of-TOLL_INFORMATION-values"}}
+        },
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {"$ref": "#/$defs/data-content-sub-category-of-TOLL_INFORMATION-values"},
+              {
+                "type": "object",
+                "required": ["@value"],
+                "properties": {"@value": {"$ref": "#/$defs/data-content-sub-category-of-TOLL_INFORMATION-values"}}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "data-content-category-is-FREIGHT_AND_LOGISTICS": {
+      "anyOf": [
+        {"const": "FREIGHT_AND_LOGISTICS"},
+        {"type": "object", "required": ["@value"], "properties": {"@value": {"const": "FREIGHT_AND_LOGISTICS"}}},
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {"const": "FREIGHT_AND_LOGISTICS"},
+              {"type": "object", "required": ["@value"], "properties": {"@value": {"const": "FREIGHT_AND_LOGISTICS"}}}
+            ]
+          }
+        }
+      ]
+    },
+    "data-content-sub-category-of-FREIGHT_AND_LOGISTICS-values": {"enum": ["AVAILABILITY_OF_DELIVERY_AREAS", "FREIGHT_DELIVERY_REGULATIONS", "LOCATION_OF_DELIVERY_AREAS"]},
+    "data-content-sub-category-of-FREIGHT_AND_LOGISTICS": {
+      "anyOf": [
+        {"$ref": "#/$defs/data-content-sub-category-of-FREIGHT_AND_LOGISTICS-values"},
+        {
+          "type": "object",
+          "required": ["@value"],
+          "properties": {"@value": {"$ref": "#/$defs/data-content-sub-category-of-FREIGHT_AND_LOGISTICS-values"}}
+        },
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {"$ref": "#/$defs/data-content-sub-category-of-FREIGHT_AND_LOGISTICS-values"},
+              {
+                "type": "object",
+                "required": ["@value"],
+                "properties": {"@value": {"$ref": "#/$defs/data-content-sub-category-of-FREIGHT_AND_LOGISTICS-values"}}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "data-content-category-is-AIR_AND_SPACE_TRAVEL": {
+      "anyOf": [
+        {"const": "AIR_AND_SPACE_TRAVEL"},
+        {"type": "object", "required": ["@value"], "properties": {"@value": {"const": "AIR_AND_SPACE_TRAVEL"}}},
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {"const": "AIR_AND_SPACE_TRAVEL"},
+              {"type": "object", "required": ["@value"], "properties": {"@value": {"const": "AIR_AND_SPACE_TRAVEL"}}}
+            ]
+          }
+        }
+      ]
+    },
+    "data-content-category-is-WATERWAYS_AND_WATER_BODIES": {
+      "anyOf": [
+        {"const": "WATERWAYS_AND_WATER_BODIES"},
+        {"type": "object", "required": ["@value"], "properties": {"@value": {"const": "WATERWAYS_AND_WATER_BODIES"}}},
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {"const": "WATERWAYS_AND_WATER_BODIES"},
+              {
+                "type": "object",
+                "required": ["@value"],
+                "properties": {"@value": {"const": "WATERWAYS_AND_WATER_BODIES"}}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "data-content-category-is-OTHER": {
+      "anyOf": [
+        {"const": "OTHER"},
+        {"type": "object", "required": ["@value"], "properties": {"@value": {"const": "OTHER"}}},
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {"const": "OTHER"},
+              {"type": "object", "required": ["@value"], "properties": {"@value": {"const": "OTHER"}}}
+            ]
+          }
+        }
+      ]
+    },
+    "transportMode-values": {
+      "enum": [
+        "AIR", "BICYCLE", "BIKE_HIRE", "BIKE_SHARING", "BUS", "CAR", "CAR_HIRE", "CAR_POOLING", "CAR_SHARING",
+        "E_SCOOTER", "LONG_DISTANCE_COACH", "LONG_DISTANCE_RAIL", "MARITIME", "METRO_SUBWAY_TRAIN", "MOTORCYCLE",
+        "OTHER", "PEDESTRIAN", "REGIONAL_AND_LOCAL_RAIL", "RIDE_POOLING", "SHUTTLE_BUS", "SHUTTLE_FERRY", "TAXI",
+        "TRAM_LIGHT_RAIL", "TRUCK"
+      ]
+    },
+    "transportMode": {
+      "anyOf": [
+        {"$ref": "#/$defs/transportMode-values"},
+        {"type": "object", "required": ["@value"], "properties": {"@value": {"$ref": "#/$defs/transportMode-values"}}},
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {"$ref": "#/$defs/transportMode-values"},
+              {
+                "type": "object",
+                "required": ["@value"],
+                "properties": {"@value": {"$ref": "#/$defs/transportMode-values"}}
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}
