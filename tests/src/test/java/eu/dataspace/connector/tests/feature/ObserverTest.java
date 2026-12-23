@@ -442,14 +442,16 @@ public class ObserverTest {
 
             startObserved(observerDatasetId);
 
+            // the observer keeps the negotiations of the previous tests: look for the one on this test's dataset
             await().atMost(timeout).untilAsserted(() -> {
                 var contractNegotiations = observer.getContractNegotiationsWith(provider.counterParty().getId());
 
-                assertThat(contractNegotiations).hasSizeGreaterThan(0).last().extracting(JsonValue::asJsonObject).satisfies(negotiation -> {
+                assertThat(contractNegotiations).extracting(JsonValue::asJsonObject).anySatisfy(negotiation -> {
                     assertThat(negotiation.getString("state")).isEqualTo(ContractNegotiationStates.FINALIZED.name());
 
                     var transferProcesses = observer.getTransferProcessesOnAgreement(negotiation.getString("contractAgreementId"));
-                    assertThat(transferProcesses).hasSize(1).last().extracting(JsonValue::asJsonObject).satisfies(transfer -> {
+                    assertThat(transferProcesses).hasSize(1).first().extracting(JsonValue::asJsonObject).satisfies(transfer -> {
+                        assertThat(transfer.getString("assetId")).isEqualTo(observerDatasetId);
                         assertThat(transfer.getString("state")).isEqualTo(TransferProcessStates.STARTED.name());
                     });
                 });
