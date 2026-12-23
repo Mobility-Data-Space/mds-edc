@@ -31,7 +31,7 @@ class ControlPlaneEventReceiverTest {
 
     private final JacksonTypeManager typeManager = typeManager();
     private final EventRouter eventRouter = mock();
-    private final ControlPlaneEventReceiver receiver = new ControlPlaneEventReceiver(typeManager.getMapper(), eventRouter, null);
+    private final ControlPlaneEventReceiver receiver = new ControlPlaneEventReceiver(typeManager.getMapper(), eventRouter);
 
     @Test
     void shouldPublishTransferProcessStarted_withItsDataAddress() {
@@ -118,30 +118,6 @@ class ControlPlaneEventReceiverTest {
         var result = receiver.receive("""
                 {"id": "any", "at": 1, "type": "TransferProcessRequested", "payload": {"transferProcessId": "any"}}
                 """);
-
-        assertThat(result).isSucceeded();
-        verifyNoInteractions(eventRouter);
-    }
-
-    @Test
-    void shouldPublishEventOfParticipantContext_whenParticipantContextIdSet() {
-        var participantReceiver = new ControlPlaneEventReceiver(typeManager.getMapper(), eventRouter, "participant-context-id");
-        var event = TransferProcessTerminated.Builder.newInstance().transferProcessId("transfer-id").reason("any")
-                .participantContextId("participant-context-id").build();
-
-        var result = participantReceiver.receive(callbackBody(event));
-
-        assertThat(result).isSucceeded();
-        assertThat(published()).isInstanceOf(TransferProcessTerminated.class);
-    }
-
-    @Test
-    void shouldIgnoreEventOfOtherParticipantContext_whenParticipantContextIdSet() {
-        var participantReceiver = new ControlPlaneEventReceiver(typeManager.getMapper(), eventRouter, "participant-context-id");
-        var event = ContractAgreementRetired.Builder.newInstance().contractAgreementId("agreement-id").reason("any")
-                .participantContextId("another-participant-context-id").build();
-
-        var result = participantReceiver.receive(callbackBody(event));
 
         assertThat(result).isSucceeded();
         verifyNoInteractions(eventRouter);

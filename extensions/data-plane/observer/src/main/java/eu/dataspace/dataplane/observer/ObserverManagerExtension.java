@@ -66,7 +66,7 @@ public class ObserverManagerExtension implements ServiceExtension {
             description = "Vault alias of the control plane management API key, used with the management API v4")
     private String controlPlaneManagementAuthKeyAlias;
     @Setting(key = "edc.dataplane.controlplane.participant.context.id", required = false,
-            description = "Participant context the data plane acts for on a multi-participant control plane: when set, the observer uses the management API v5 on its resources, and ignores the events of the other participant contexts")
+            description = "Participant context the data plane acts for on a multi-participant control plane: when set, the observer uses the management API v5 on its resources")
     private String participantContextId;
     @Setting(key = "edc.dataplane.controlplane.management.tokenexchange.url", required = false,
             description = "Management API v5: token exchange endpoint (e.g. http://jwtlet:8080/token) where the workload credential is exchanged for the token that authorizes the calls")
@@ -149,7 +149,7 @@ public class ObserverManagerExtension implements ServiceExtension {
         }
         // the agreements in the events carry their policy, whose types the control plane registers
         PolicyRegistrationTypes.TYPES.forEach(typeManager::registerTypes);
-        var receiver = new ControlPlaneEventReceiver(typeManager.getMapper(), eventRouter, participantContextId);
+        var receiver = new ControlPlaneEventReceiver(typeManager.getMapper(), eventRouter);
         webService.registerResource(new ObserverEventsApiController(receiver, callbackAuthKey, () -> vault.resolveSecret(callbackAuthCodeAlias)));
     }
 
