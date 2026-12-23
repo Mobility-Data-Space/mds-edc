@@ -159,8 +159,15 @@ On a multi-participant control plane, the data plane acts for a participant cont
   (`<management-api>/v5/participants/<participant context id>/...`) instead of the v4 one;
 - authorizes its calls with a token obtained from [jwtlet](https://github.com/eclipse-cfm/jwtlet) through an OAuth2
   Token Exchange (RFC 8693): it presents its workload credential, a projected Kubernetes ServiceAccount token, and gets
-  a JWT whose `sub` is the participant context. The management API key is not used;
-- ignores the callback events of the other participant contexts.
+  a JWT whose `sub` is the participant context. The management API key is not used.
+
+The data plane publishes every event it receives: the control plane must send it only the events of its participant
+context. Set the callback in the participant context configuration (`edc.callbacks`), not as a static callback
+(`edc.callback.<id>.*`), which would get the events of all the participant contexts:
+
+```json
+"edc.callbacks": "[{\"uri\": \"http://my-data-plane:8181/api/observer/events\", \"events\": [\"contract.negotiation.finalized\", \"transfer.process.started\", \"transfer.process.terminated\", \"contract.agreement.retired\"], \"transactional\": true, \"authKey\": \"X-Api-Key\", \"authCodeId\": \"observer-callback-key\"}]"
+```
 
 Without it the observer uses the management API v4, as with the MDS connector.
 
