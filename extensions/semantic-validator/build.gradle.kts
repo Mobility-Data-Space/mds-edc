@@ -17,5 +17,6 @@ dependencies {
 
 tasks.test {
     inputs.file(rootProject.file("docs/usage/mds_features/mds_vocabulary_semantics.md"))
+    inputs.file(rootProject.file("docs/deployment/mds_asset_schema.json"))
     providers.gradleProperty("updateDocs").orNull?.let { systemProperty("updateDocs", it) }
 }
