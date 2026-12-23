@@ -46,12 +46,12 @@ import static org.eclipse.edc.util.io.Ports.getFreePort;
 public class VanillaControlPlane implements SignalingControlPlane, BeforeAllCallback, AfterAllCallback, AfterEachCallback {
 
     /**
-     * The scope of the Management API tokens of the tests, and of the data plane observer.
-     */
-    /**
      * The MDS management context, that defines the prefixes of the MDS asset properties.
      */
     public static final String MDS_MANAGEMENT_CONTEXT = "https://w3id.org/mobility-dataspace/connector/management/v1";
+    /**
+     * The scope of the Management API tokens of the tests, and of the data plane observer.
+     */
     public static final String MANAGEMENT_SCOPE = "management-api:read management-api:write";
     private static final Duration EVENT_TIMEOUT = Duration.ofSeconds(30);
     /**

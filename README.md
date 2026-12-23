@@ -59,6 +59,7 @@ Guides on deploying and configuring the MDS Connector:
 - [Data Plane Deployment](docs/deployment/data_plane_deployment.md) - Running the data plane separately from the connector
 - [DAPS to DCP Migration](docs/deployment/migration_daps_to_dcp.md) - Upgrading an on-premise connector from the DAPS identity profile to DCP
 - [MDS Policy Constraints as CEL Expressions](docs/deployment/mds_cel_expressions.md) - CEL expressions to register for an EDC control plane to evaluate the MDS policy constraints
+- [MDS Profile for an EDC Connector](docs/deployment/edc_connector_mds_profile.md) - Configuring an upstream EDC control plane to join an MDS dataspace with the MDS connector features
 
 ## Directory Structure
 

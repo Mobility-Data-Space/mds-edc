@@ -4,7 +4,8 @@ This document describes the [CEL (Common Expression Language)](https://cel.dev) 
 needs, to evaluate the constraints of the [MDS ODRL Profile](https://w3id.org/mobility-dataspace/2026/1/policy/) as an
 MDS connector does. The expressions are registered through the Management API.
 
-It applies to EDC `1.0.0-RC9` control planes that are not the MDS EDC Connector: the MDS EDC Connector evaluates
+It applies to EDC `1.0.0` control planes that are not the MDS EDC Connector, e.g. the upstream control plane image
+configured as described in [MDS Profile for an EDC Connector](./edc_connector_mds_profile.md): the MDS EDC Connector evaluates
 these constraints with its own policy extensions, so no expression needs to be registered there. When a policy
 function is registered in Java for a left operand, it always takes precedence over the CEL expressions for the same
 left operand, which are then never evaluated.
