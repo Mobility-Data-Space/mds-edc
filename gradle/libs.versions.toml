@@ -3,9 +3,10 @@ assertj = "3.27.7"
 awaitility = "4.4.1"
 aws = "2.61.3"
 bouncycastle = "1.87"
-dataplane-sdk = "1.4.0"
+dataplane-sdk = "1.4.1"
 dcp-tck = "1.3.1"
 dsp-tck = "1.0.3"
+dps-tck = "1.4.0"
 edc = "1.0.0"
 flyway = "13.15.0"
 jakarta-annotation = "3.0.0"
@@ -84,9 +85,12 @@ azure-identity = { group = "com.azure", name = "azure-identity", version = "1.19
 bouncycastle-bcpkix = { module = "org.bouncycastle:bcpkix-jdk18on", version.ref = "bouncycastle" }
 dataplane-sdk-core = { module = "org.eclipse.dataplane-core:dataplane-sdk-core", version.ref = "dataplane-sdk" }
 dataplane-sdk-jakarta-ee = { module = "org.eclipse.dataplane-core:dataplane-sdk-jakarta-ee", version.ref = "dataplane-sdk" }
+dataplane-sdk-oauth2-client-credentials = { module = "org.eclipse.dataplane-core:dataplane-sdk-oauth2-client-credentials", version.ref = "dataplane-sdk" }
+dataplane-sdk-oauth2-token-exchange = { module = "org.eclipse.dataplane-core:dataplane-sdk-oauth2-token-exchange", version.ref = "dataplane-sdk" }
 dataplane-sdk-postgresql = { module = "org.eclipse.dataplane-core:dataplane-sdk-postgresql", version.ref = "dataplane-sdk" }
 dcp-tck = { module = "org.eclipse.dataspacetck.dcp:dcp-tck", version.ref = "dcp-tck" }
 dsp-tck = { module = "org.eclipse.dataspacetck.dsp:dsp-tck", version.ref = "dsp-tck" }
+dps-tck = { module = "org.eclipse.dataspacetck.dps:dps-tck", version.ref = "dps-tck" }
 flyway-core = { module = "org.flywaydb:flyway-core", version.ref = "flyway" }
 flyway-database-postgres = { module = "org.flywaydb:flyway-database-postgresql", version.ref = "flyway" }
 jakarta-annotation-api = { module = "jakarta.annotation:jakarta.annotation-api", version.ref = "jakarta-annotation"}

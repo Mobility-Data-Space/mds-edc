@@ -97,8 +97,9 @@ class SdkDataFlowMapperTest {
 
     @Test
     void toSdkState_shouldDistinguishConsumerAndProvider() {
-        assertThat(SdkDataFlowMapper.toSdkState(DataFlowStates.NOTIFIED, DataFlow.Type.CONSUMER)).isEqualTo(DataFlow.State.PREPARED);
+        assertThat(SdkDataFlowMapper.toSdkState(DataFlowStates.NOTIFIED, DataFlow.Type.CONSUMER)).isEqualTo(DataFlow.State.COMPLETED);
         assertThat(SdkDataFlowMapper.toSdkState(DataFlowStates.NOTIFIED, DataFlow.Type.PROVIDER)).isEqualTo(DataFlow.State.COMPLETED);
+        assertThat(SdkDataFlowMapper.toSdkState(DataFlowStates.PROVISIONED, DataFlow.Type.CONSUMER)).isEqualTo(DataFlow.State.PREPARED);
         assertThat(SdkDataFlowMapper.toSdkState(DataFlowStates.PROVISIONING, DataFlow.Type.CONSUMER)).isEqualTo(DataFlow.State.PREPARING);
         assertThat(SdkDataFlowMapper.toSdkState(DataFlowStates.PROVISIONING, DataFlow.Type.PROVIDER)).isEqualTo(DataFlow.State.STARTING);
         assertThat(SdkDataFlowMapper.toSdkState(DataFlowStates.FAILED, DataFlow.Type.PROVIDER)).isEqualTo(DataFlow.State.TERMINATED);

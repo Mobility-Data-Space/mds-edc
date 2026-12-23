@@ -12,4 +12,9 @@ dependencies {
 
     implementation(libs.dataplane.sdk.core)
     implementation(libs.dataplane.sdk.jakarta.ee)
+    implementation(libs.dataplane.sdk.oauth2.client.credentials)
+    implementation(libs.dataplane.sdk.oauth2.token.exchange)
+    implementation(libs.jakarta.ws.rs.api)
+
+    testRuntimeOnly(libs.edc.jersey.core)
 }

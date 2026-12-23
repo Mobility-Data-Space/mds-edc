@@ -62,6 +62,7 @@ import static java.util.stream.Collectors.joining;
 import static org.eclipse.edc.connector.dataplane.spi.DataFlowStates.COMPLETED;
 import static org.eclipse.edc.connector.dataplane.spi.DataFlowStates.DEPROVISIONING;
 import static org.eclipse.edc.connector.dataplane.spi.DataFlowStates.FAILED;
+import static org.eclipse.edc.connector.dataplane.spi.DataFlowStates.NOTIFIED;
 import static org.eclipse.edc.connector.dataplane.spi.DataFlowStates.PROVISIONED;
 import static org.eclipse.edc.connector.dataplane.spi.DataFlowStates.PROVISIONING;
 import static org.eclipse.edc.connector.dataplane.spi.DataFlowStates.PROVISION_NOTIFYING;
@@ -127,7 +128,8 @@ public class DataPlaneManagerImpl extends AbstractStateEntityManager<DataFlow, D
 
         var resources = resourceDefinitionGeneratorManager.generateConsumerResourceDefinition(dataFlow);
         if (resources.isEmpty()) {
-            dataFlow.transitionToNotified();
+            // nothing to provision: the flow is prepared, as it is once its resources are provisioned
+            dataFlow.transitionToProvisioned();
         } else {
             dataFlow.addResourceDefinitions(resources);
             dataFlow.transitionToProvisioning();
@@ -178,6 +180,11 @@ public class DataPlaneManagerImpl extends AbstractStateEntityManager<DataFlow, D
         }
 
         if (dataFlow.isConsumer()) {
+            // a consumer flow has no transfer to trigger: a resume only brings a suspended flow back to started
+            if (dataFlow.getState() == SUSPENDED.code()) {
+                dataFlow.transitionToStarted(runtimeId);
+            }
+            update(dataFlow);
             return StatusResult.success(DataFlowResponseMessage.Builder.newInstance().build());
         }
 
@@ -199,6 +206,46 @@ public class DataPlaneManagerImpl extends AbstractStateEntityManager<DataFlow, D
                 .onSuccess(dataFlow -> {
                     dataFlow.transitToSuspended();
                     update(dataFlow);
+                })
+                .mapEmpty();
+    }
+
+    @Override
+    public StatusResult<Void> started(String dataFlowId) {
+        return store.findByIdAndLease(dataFlowId)
+                .flatMap(StatusResult::from)
+                .onSuccess(dataFlow -> {
+                    // a consumer flow runs no transfer, its state only mirrors the one notified by the control plane,
+                    // a provider flow is started by the data plane itself
+                    if (dataFlow.isConsumer()) {
+                        dataFlow.transitionToStarted(runtimeId);
+                    }
+                    update(dataFlow);
+                })
+                .mapEmpty();
+    }
+
+    @Override
+    public StatusResult<Void> completed(String dataFlowId) {
+        return store.findByIdAndLease(dataFlowId)
+                .flatMap(StatusResult::from)
+                .compose(dataFlow -> {
+                    if (dataFlow.getState() == NOTIFIED.code()) {
+                        update(dataFlow);
+                        return StatusResult.success(dataFlow);
+                    }
+                    // a flow the data plane has completed by itself has no transfer to stop, only a notification
+                    // still to send, that the control plane does not need anymore
+                    var stopped = dataFlow.getState() == COMPLETED.code() ? StatusResult.success(dataFlow) : stop(dataFlow, null);
+                    return stopped.onSuccess(flow -> {
+                        // the completion comes from the control plane: it must not be notified back
+                        if (flow.resourcesToBeDeprovisioned().isEmpty()) {
+                            flow.transitionToNotified();
+                        } else {
+                            flow.transitionToDeprovisioning();
+                        }
+                        update(flow);
+                    });
                 })
                 .mapEmpty();
     }
@@ -334,6 +381,12 @@ public class DataPlaneManagerImpl extends AbstractStateEntityManager<DataFlow, D
 
     private CompletableFuture<StatusResult<Void>> restartFlow(DataFlow dataFlow) {
         monitor.debug("Restarting interrupted flow %s, it was owned by runtime %s".formatted(dataFlow.getId(), dataFlow.getRuntimeId()));
+        if (dataFlow.isConsumer()) {
+            // a started consumer flow runs no transfer: only take over its ownership
+            dataFlow.transitionToStarted(runtimeId);
+            update(dataFlow);
+            return CompletableFuture.completedFuture(StatusResult.success());
+        }
         start(dataFlow);
         return CompletableFuture.completedFuture(StatusResult.success());
     }
@@ -343,6 +396,11 @@ public class DataPlaneManagerImpl extends AbstractStateEntityManager<DataFlow, D
     }
 
     private StatusResult<DataFlow> stop(DataFlow dataFlow, String reason) {
+        if (dataFlow.isConsumer()) {
+            // a consumer flow runs no transfer and owns no EDR: nothing to stop
+            return StatusResult.success(dataFlow);
+        }
+
         if (FlowType.PUSH.equals(dataFlow.getTransferType().flowType())) {
             var transferService = transferServiceRegistry.resolveTransferService(dataFlow.toRequest());
 
@@ -360,14 +418,12 @@ public class DataPlaneManagerImpl extends AbstractStateEntityManager<DataFlow, D
                 }
             }
         } else {
-            if (!dataFlow.isConsumer()) {
-                var revokeResult = endpointDataReferenceServiceRegistry.revoke(dataFlow, reason);
-                if (revokeResult.failed()) {
-                    if (dataFlow.getState() == SUSPENDED.code() && revokeResult.reason().equals(ServiceFailure.Reason.NOT_FOUND)) {
-                        monitor.warning("Revoking an EDR for DataFlow '%s' in state suspended returned not found error. This may indicate that the EDR was already revoked when it was suspended".formatted(dataFlow.getId()));
-                    } else {
-                        return StatusResult.failure(FATAL_ERROR, "DataFlow %s cannot be terminated: %s".formatted(dataFlow.getId(), revokeResult.getFailureDetail()));
-                    }
+            var revokeResult = endpointDataReferenceServiceRegistry.revoke(dataFlow, reason);
+            if (revokeResult.failed()) {
+                if (dataFlow.getState() == SUSPENDED.code() && revokeResult.reason().equals(ServiceFailure.Reason.NOT_FOUND)) {
+                    monitor.warning("Revoking an EDR for DataFlow '%s' in state suspended returned not found error. This may indicate that the EDR was already revoked when it was suspended".formatted(dataFlow.getId()));
+                } else {
+                    return StatusResult.failure(FATAL_ERROR, "DataFlow %s cannot be terminated: %s".formatted(dataFlow.getId(), revokeResult.getFailureDetail()));
                 }
             }
         }

@@ -2,8 +2,8 @@ package eu.dataspace.connector.dataplane.sdk;
 
 import eu.dataspace.connector.dataplane.signaling.DataFlowMappings;
 import org.eclipse.dataplane.Dataplane;
+import org.eclipse.dataplane.authorization.oauth2.tokenexchange.Oauth2TokenExchangeAuthorization;
 import org.eclipse.dataplane.domain.registration.Authorization;
-import org.eclipse.dataplane.domain.registration.Oauth2TokenExchangeAuthorization;
 import org.eclipse.dataplane.port.DataPlaneRegistrationApiController;
 import org.eclipse.dataplane.port.DataPlaneSignalingApiController;
 import org.eclipse.dataplane.store.ControlPlaneStore;
@@ -153,8 +153,8 @@ public class DataPlaneSignalingSdkExtension implements ServiceExtension {
                 .onResume(handlers::onResume)
                 .onSuspend(handlers::onSuspend)
                 .onTerminate(handlers::onTerminate)
-                .onStarted(handlers::acknowledge)
-                .onCompleted(handlers::acknowledge)
+                .onStarted(handlers::onStarted)
+                .onCompleted(handlers::onCompleted)
                 .build();
 
         webService.registerResource(API_CONTEXT, new DataPlaneSignalingApiController(dataplane));

@@ -1,8 +1,8 @@
 package eu.dataspace.connector.dataplane.sdk;
 
+import org.eclipse.dataplane.authorization.oauth2.clientcredentials.Oauth2ClientCredentialsAuthorization;
 import org.eclipse.dataplane.domain.Result;
 import org.eclipse.dataplane.domain.registration.AuthorizationProfile;
-import org.eclipse.dataplane.domain.registration.Oauth2ClientCredentialsAuthorization;
 
 import java.util.function.Supplier;
 

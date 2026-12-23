@@ -56,6 +56,15 @@ class ResourceDefinitionGeneratorManagerImplTest {
         }
 
         @Test
+        void generate_shouldGenerateNothing_whenDataFlowHasNoDestination() {
+            var dataFlow = DataFlow.Builder.newInstance().build();
+
+            var definitions = manager.generateConsumerResourceDefinition(dataFlow);
+
+            assertThat(definitions).isEmpty();
+        }
+
+        @Test
         void destinationTypes_shouldReturnRegisteredDestinationTypes() {
             var types = manager.destinationTypes();
 

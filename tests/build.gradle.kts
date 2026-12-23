@@ -5,6 +5,7 @@ plugins {
 dependencies {
     testImplementation(libs.edc.boot.lib)
     testImplementation(libs.edc.junit)
+    testImplementation(project(":extensions:data-plane:data-plane-spi"))
     testImplementation(testFixtures(libs.edc.core.lib))
     testImplementation(testFixtures(libs.edc.management.api.test.fixtures))
 
@@ -15,6 +16,7 @@ dependencies {
     testImplementation(libs.azure.storage.blob)
     testImplementation(libs.dcp.tck)
     testImplementation(libs.dsp.tck)
+    testImplementation(libs.dps.tck)
     testImplementation(libs.edc.holder.credential.request.spi)
     testImplementation(libs.edc.identity.hub.spi)
     testImplementation(libs.jose4j)
