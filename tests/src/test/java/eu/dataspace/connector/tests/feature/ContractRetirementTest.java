@@ -185,7 +185,7 @@ public class ContractRetirementTest {
 
         @RegisterExtension
         @Order(3)
-        private static final VanillaControlPlane VANILLA = new VanillaControlPlane("vanilla", VAULT_EXTENSION, IDENTITY_HUB, ISSUER.did())
+        private static final VanillaControlPlane VANILLA = new VanillaControlPlane("vanilla", VAULT_EXTENSION, IDENTITY_HUB, ISSUER.did(), AUTHORIZATION_SERVER)
                 .configurationProvider(POLICY_MONITOR_PERIOD);
 
         @RegisterExtension

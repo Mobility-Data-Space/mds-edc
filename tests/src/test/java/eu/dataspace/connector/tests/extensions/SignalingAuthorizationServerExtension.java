@@ -12,6 +12,7 @@ import com.nimbusds.jwt.SignedJWT;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import jakarta.json.Json;
+import org.eclipse.edc.api.authentication.OauthTokenProvider;
 import org.junit.jupiter.api.extension.AfterAllCallback;
 import org.junit.jupiter.api.extension.BeforeAllCallback;
 import org.junit.jupiter.api.extension.ExtensionContext;
@@ -112,12 +113,7 @@ public class SignalingAuthorizationServerExtension implements BeforeAllCallback,
                 .filter(it -> it.length == 2)
                 .collect(toMap(it -> URLDecoder.decode(it[0], StandardCharsets.UTF_8), it -> URLDecoder.decode(it[1], StandardCharsets.UTF_8), (a, b) -> a));
 
-        var now = Instant.now();
-        var claims = new JWTClaimsSet.Builder()
-                .issuer(tokenUrl())
-                .jwtID(UUID.randomUUID().toString())
-                .issueTime(Date.from(now))
-                .expirationTime(Date.from(now.plusSeconds(300)));
+        var claims = claims();
 
         if (TOKEN_EXCHANGE_GRANT_TYPE.equals(form.get("grant_type"))) {
             var resource = form.get("resource");
@@ -138,17 +134,48 @@ public class SignalingAuthorizationServerExtension implements BeforeAllCallback,
             claims.subject(clientId).audience(client.audience());
         }
 
+        var body = Json.createObjectBuilder()
+                .add("access_token", sign(claims.build()))
+                .add("token_type", "Bearer")
+                .add("expires_in", 300)
+                .build().toString();
+        respond(exchange, 200, body);
+    }
+
+    /**
+     * The tokens of the Management API v5 of a vanilla control plane, that trusts this server as it would trust jwtlet:
+     * issued directly to the test, whose subject is the participant context, with the scope.
+     */
+    public OauthTokenProvider managementTokenProvider(String scope) {
+        return new OauthTokenProvider() {
+            @Override
+            public String createToken(String participantContextId) {
+                return sign(claims().subject(participantContextId).claim("scope", scope).build());
+            }
+
+            @Override
+            public String createAdminToken() {
+                return sign(claims().subject("admin-subject").claim("scope", "management-api:admin").build());
+            }
+        };
+    }
+
+    private JWTClaimsSet.Builder claims() {
+        var now = Instant.now();
+        return new JWTClaimsSet.Builder()
+                .issuer(tokenUrl())
+                .jwtID(UUID.randomUUID().toString())
+                .issueTime(Date.from(now))
+                .expirationTime(Date.from(now.plusSeconds(300)));
+    }
+
+    private String sign(JWTClaimsSet claims) {
         try {
-            var jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build(), claims.build());
+            var jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build(), claims);
             jwt.sign(new RSASSASigner(key));
-            var body = Json.createObjectBuilder()
-                    .add("access_token", jwt.serialize())
-                    .add("token_type", "Bearer")
-                    .add("expires_in", 300)
-                    .build().toString();
-            respond(exchange, 200, body);
+            return jwt.serialize();
         } catch (JOSEException e) {
-            respond(exchange, 500, e.getMessage());
+            throw new RuntimeException(e);
         }
     }
 

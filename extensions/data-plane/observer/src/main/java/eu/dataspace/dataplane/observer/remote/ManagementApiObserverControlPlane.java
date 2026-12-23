@@ -88,10 +88,8 @@ public class ManagementApiObserverControlPlane implements ObserverControlPlane {
 
     @Override
     public Result<Void> initiateObserverTransfer(ObserverConfig configuration, ParticipantContext participantContext, String contractAgreementId) {
-        var request = mapper.createObjectNode()
-                .put("@context", MANAGEMENT_CONTEXT)
-                .put("@type", "TransferRequest")
-                .put("protocol", configuration.profile())
+        var request = body("TransferRequest")
+                .put(protocolProperty(), configuration.profile())
                 .put("counterPartyAddress", configuration.url())
                 .put("contractId", contractAgreementId)
                 .put("transferType", configuration.transferProfile());
@@ -115,13 +113,11 @@ public class ManagementApiObserverControlPlane implements ObserverControlPlane {
     }
 
     private Result<Void> negotiate(ObserverConfig configuration, ParticipantContext participantContext) {
-        var datasetRequest = mapper.createObjectNode()
-                .put("@context", MANAGEMENT_CONTEXT)
-                .put("@type", "DatasetRequest")
+        var datasetRequest = body("DatasetRequest")
                 .put("@id", configuration.datasetId())
                 .put("counterPartyId", configuration.id())
                 .put("counterPartyAddress", configuration.url())
-                .put("protocol", configuration.profile());
+                .put(protocolProperty(), configuration.profile());
 
         return post(datasetRequest, "catalog", "dataset", "request")
                 .compose(dataset -> contractRequest(configuration, participantContext, dataset))
@@ -130,8 +126,10 @@ public class ManagementApiObserverControlPlane implements ObserverControlPlane {
     }
 
     /**
-     * The contract request on the first offer of the dataset. The offer keeps the dataset's own context, nested in it,
-     * so that the control plane reads it as it wrote it, the request is expressed with the management context.
+     * The contract request on the first offer of the dataset, expressed with the management context. With the v4 API
+     * the offer keeps the dataset's own context, nested in it, so that the control plane reads it as it wrote it. The
+     * v5 API validates the request as written, in the compact form of the management context, the one of the dataset
+     * it returns: the parties are plain ids, as its schema requires.
      */
     private Result<ObjectNode> contractRequest(ObserverConfig configuration, ParticipantContext participantContext, JsonNode dataset) {
         var policies = dataset.path("hasPolicy");
@@ -141,18 +139,21 @@ public class ManagementApiObserverControlPlane implements ObserverControlPlane {
         }
 
         var policy = (ObjectNode) offer.deepCopy();
-        if (dataset.hasNonNull("@context")) {
-            policy.set("@context", dataset.get("@context"));
+        if (isV5()) {
+            policy.put("assigner", configuration.id());
+            policy.put("target", configuration.datasetId());
+        } else {
+            if (dataset.hasNonNull("@context")) {
+                policy.set("@context", dataset.get("@context"));
+            }
+            setParty(policy, "assigner", configuration.id());
+            setParty(policy, "assignee", participantContext.getIdentity());
+            setParty(policy, "target", configuration.datasetId());
         }
-        setParty(policy, "assigner", configuration.id());
-        setParty(policy, "assignee", participantContext.getIdentity());
-        setParty(policy, "target", configuration.datasetId());
 
-        var request = mapper.createObjectNode()
-                .put("@context", MANAGEMENT_CONTEXT)
-                .put("@type", "ContractRequest")
+        var request = body("ContractRequest")
                 .put("counterPartyAddress", configuration.url())
-                .put("protocol", configuration.profile());
+                .put(protocolProperty(), configuration.profile());
         request.set("policy", policy);
 
         return Result.success(request);
@@ -168,12 +169,36 @@ public class ManagementApiObserverControlPlane implements ObserverControlPlane {
     }
 
     private ObjectNode query(List<ObjectNode> criteria) {
-        var query = mapper.createObjectNode()
-                .put("@context", MANAGEMENT_CONTEXT)
-                .put("@type", "QuerySpec");
+        var query = body("QuerySpec");
         var filter = query.putArray("filterExpression");
         criteria.forEach(filter::add);
         return query;
+    }
+
+    /**
+     * A request body of the type, expressed with the management context: the v5 API accepts it only as an array.
+     */
+    private ObjectNode body(String type) {
+        var body = mapper.createObjectNode();
+        if (isV5()) {
+            body.putArray("@context").add(MANAGEMENT_CONTEXT);
+        } else {
+            body.put("@context", MANAGEMENT_CONTEXT);
+        }
+        return body.put("@type", type);
+    }
+
+    /**
+     * The request property that carries the configured profile: the dataspace profile id (e.g.
+     * {@code http-dsp-profile-2025-1}) for the v5 API, the protocol (e.g. {@code dataspace-protocol-http:2025-1}) for
+     * the v4 one.
+     */
+    private String protocolProperty() {
+        return isV5() ? "profile" : "protocol";
+    }
+
+    private boolean isV5() {
+        return participantContextId != null;
     }
 
     private ObjectNode criterion(String operandLeft, String operandRight) {
@@ -209,7 +234,7 @@ public class ManagementApiObserverControlPlane implements ObserverControlPlane {
      */
     private HttpUrl url(String... pathSegments) {
         var url = HttpUrl.get(managementUrl).newBuilder();
-        if (participantContextId == null) {
+        if (!isV5()) {
             url.addPathSegment("v4");
         } else {
             url.addPathSegment("v5").addPathSegment("participants").addPathSegment(participantContextId);

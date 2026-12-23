@@ -227,12 +227,16 @@ class ManagementApiObserverControlPlaneTest {
     }
 
     /**
-     * With a participant context id the v5 API is called, on the resources of the participant context.
+     * With a participant context id the v5 API is called, on the resources of the participant context, with the
+     * management context as an array and the dataspace profile id.
      */
     @Nested
     class V5 {
 
         private static final String PARTICIPANT_PATH = "/management/v5/participants/did:web:participant";
+
+        private final ObserverConfig config = new ObserverConfig("observer-id", "http://observer/protocol", "dataset-id",
+                "http-dsp-profile-2025-1", "HttpData-PULL", Duration.ofSeconds(30));
 
         private ManagementApiObserverControlPlane v5Client;
 
@@ -251,7 +255,10 @@ class ManagementApiObserverControlPlaneTest {
             assertThat(v5Client.hasObserverAgreement(config)).isTrue();
 
             controlPlane.verify(postRequestedFor(urlPathEqualTo(PARTICIPANT_PATH + "/contractnegotiations/request"))
-                    .withHeader("Authorization", equalTo("Bearer token")));
+                    .withHeader("Authorization", equalTo("Bearer token"))
+                    .withRequestBody(equalToJson("""
+                            {"@context": ["https://w3id.org/edc/connector/management/v2"], "@type": "QuerySpec"}
+                            """, false, true)));
         }
 
         @Test
@@ -264,9 +271,24 @@ class ManagementApiObserverControlPlaneTest {
             v5Client.negotiateObserverOffer(config, participantContext);
 
             controlPlane.verify(postRequestedFor(urlPathEqualTo(PARTICIPANT_PATH + "/catalog/dataset/request"))
-                    .withHeader("Authorization", equalTo("Bearer token")));
+                    .withHeader("Authorization", equalTo("Bearer token"))
+                    .withRequestBody(equalToJson("""
+                            {
+                              "@context": ["https://w3id.org/edc/connector/management/v2"],
+                              "@type": "DatasetRequest",
+                              "profile": "http-dsp-profile-2025-1"
+                            }
+                            """, false, true)));
             controlPlane.verify(postRequestedFor(urlPathEqualTo(PARTICIPANT_PATH + "/contractnegotiations"))
-                    .withHeader("Authorization", equalTo("Bearer token")));
+                    .withHeader("Authorization", equalTo("Bearer token"))
+                    .withRequestBody(equalToJson("""
+                            {
+                              "@context": ["https://w3id.org/edc/connector/management/v2"],
+                              "@type": "ContractRequest",
+                              "profile": "http-dsp-profile-2025-1",
+                              "policy": {"@id": "offer-id", "@type": "Offer", "assigner": "observer-id", "target": "dataset-id"}
+                            }
+                            """, false, true)));
         }
 
         @Test
@@ -277,7 +299,14 @@ class ManagementApiObserverControlPlaneTest {
 
             assertThat(result).isSucceeded();
             controlPlane.verify(postRequestedFor(urlPathEqualTo(PARTICIPANT_PATH + "/transferprocesses"))
-                    .withHeader("Authorization", equalTo("Bearer token")));
+                    .withHeader("Authorization", equalTo("Bearer token"))
+                    .withRequestBody(equalToJson("""
+                            {
+                              "@context": ["https://w3id.org/edc/connector/management/v2"],
+                              "@type": "TransferRequest",
+                              "profile": "http-dsp-profile-2025-1"
+                            }
+                            """, false, true)));
         }
 
         @Test

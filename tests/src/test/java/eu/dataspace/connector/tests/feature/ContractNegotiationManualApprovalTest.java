@@ -7,6 +7,7 @@ import eu.dataspace.connector.tests.VanillaControlPlane;
 import eu.dataspace.connector.tests.Wallet;
 import eu.dataspace.connector.tests.extensions.IssuerExtension;
 import eu.dataspace.connector.tests.extensions.PostgresqlExtension;
+import eu.dataspace.connector.tests.extensions.SignalingAuthorizationServerExtension;
 import eu.dataspace.connector.tests.extensions.SovityDapsExtension;
 import eu.dataspace.connector.tests.extensions.VaultExtension;
 import eu.dataspace.connector.tests.tags.DapsTest;
@@ -156,6 +157,10 @@ public class ContractNegotiationManualApprovalTest {
         private static final IssuerExtension ISSUER = new IssuerExtension(POSTGRES_EXTENSION, VAULT_EXTENSION);
 
         @RegisterExtension
+        @Order(1)
+        private static final SignalingAuthorizationServerExtension AUTHORIZATION_SERVER = new SignalingAuthorizationServerExtension();
+
+        @RegisterExtension
         @Order(2)
         private static final Wallet IDENTITY_HUB = MdsParticipantFactory.wallet(POSTGRES_EXTENSION, VAULT_EXTENSION, "mds", "vanilla");
 
@@ -165,7 +170,7 @@ public class ContractNegotiationManualApprovalTest {
 
         @RegisterExtension
         @Order(3)
-        private static final VanillaControlPlane VANILLA = new VanillaControlPlane("vanilla", VAULT_EXTENSION, IDENTITY_HUB, ISSUER.did());
+        private static final VanillaControlPlane VANILLA = new VanillaControlPlane("vanilla", VAULT_EXTENSION, IDENTITY_HUB, ISSUER.did(), AUTHORIZATION_SERVER);
 
         Vanilla(Connector provider, Connector consumer) {
             super(provider, consumer);
