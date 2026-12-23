@@ -6,8 +6,12 @@ import jakarta.json.JsonObject;
 import org.eclipse.edc.connector.controlplane.test.system.utils.Participant;
 import org.eclipse.edc.connector.controlplane.transfer.spi.types.TransferProcessStates;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+
+import static jakarta.json.Json.createArrayBuilder;
+import static jakarta.json.Json.createObjectBuilder;
 
 /**
  * What the shared scenarios do with a connector, whatever it is: an MDS connector ({@link MdsConnector}, Management API
@@ -15,6 +19,12 @@ import java.util.Map;
  * combination of them as provider and consumer.
  */
 public interface Connector {
+
+    /**
+     * The JSON-LD context of the MDS policy terms, that the contract policies of the offers are written in, so that
+     * their constraints can use the compact terms ({@code Membership}, {@code ParticipantId}, ...).
+     */
+    String MDS_POLICY_CONTEXT = "https://w3id.org/mobility-dataspace/2026/1/policy/context.jsonld";
 
     static Connector of(MdsParticipant participant) {
         return new MdsConnector(participant);
@@ -126,7 +136,25 @@ public interface Connector {
 
     /**
      * An ODRL atomic constraint, e.g. {@code (MDS ManualApproval, eq, true)}.
+     *
+     * @param rightOperand a string, or a list of strings for the operators on sets (e.g. {@code isAnyOf})
      */
-    record Constraint(String leftOperand, String operator, String rightOperand) {
+    record Constraint(String leftOperand, String operator, Object rightOperand) {
+
+        /**
+         * The constraint as a JSON-LD compacted object of the given type.
+         */
+        public JsonObject toJson(String type) {
+            var constraint = createObjectBuilder()
+                    .add("@type", type)
+                    .add("leftOperand", leftOperand)
+                    .add("operator", operator);
+            if (rightOperand instanceof Collection<?> values) {
+                constraint.add("rightOperand", createArrayBuilder(values));
+            } else {
+                constraint.add("rightOperand", rightOperand.toString());
+            }
+            return constraint.build();
+        }
     }
 }

@@ -87,12 +87,23 @@ public class Wallet implements BeforeAllCallback, AfterAllCallback {
     }
 
     public void requestCredentialIssuance(String participantDid, String issuerDid) {
+        requestCredentialIssuance(participantDid, issuerDid, "membershipCredential-id", "MembershipCredential");
+    }
+
+    /**
+     * Requests the MDS GroupMembershipCredential, for a holder registered with its groups.
+     */
+    public void requestGroupMembershipCredentialIssuance(String participantDid, String issuerDid) {
+        requestCredentialIssuance(participantDid, issuerDid, "groupMembershipCredential-id", "GroupMembershipCredential");
+    }
+
+    private void requestCredentialIssuance(String participantDid, String issuerDid, String credentialDefinitionId, String credentialType) {
         // the holderPid must not be set in the request: IdentityHub assigns it and returns it in the Location header
         var requestCredentialIssuance = Map.of(
                 "issuerDid", issuerDid,
                 "credentials", List.of(Map.of(
-                        "id", "membershipCredential-id",
-                        "type", "MembershipCredential",
+                        "id", credentialDefinitionId,
+                        "type", credentialType,
                         "format", "VC2_0_JOSE"
                 ))
         );

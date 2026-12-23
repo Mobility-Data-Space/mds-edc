@@ -1,12 +1,14 @@
 package eu.dataspace.connector.tests;
 
 import io.restassured.response.ValidatableResponse;
+import jakarta.json.Json;
 import jakarta.json.JsonArray;
 import jakarta.json.JsonObject;
 import org.eclipse.edc.connector.controlplane.test.system.utils.Participant;
 import org.eclipse.edc.connector.controlplane.test.system.utils.client.api.model.AssetDto;
-import org.eclipse.edc.connector.controlplane.test.system.utils.client.api.model.AtomicConstraintDto;
+import org.eclipse.edc.connector.controlplane.test.system.utils.client.api.model.ContractDefinitionDto;
 import org.eclipse.edc.connector.controlplane.test.system.utils.client.api.model.ContractNegotiationDto;
+import org.eclipse.edc.connector.controlplane.test.system.utils.client.api.model.CriterionDto;
 import org.eclipse.edc.connector.controlplane.test.system.utils.client.api.model.DatasetRequestDto;
 import org.eclipse.edc.connector.controlplane.test.system.utils.client.api.model.PermissionDto;
 import org.eclipse.edc.connector.controlplane.test.system.utils.client.api.model.PolicyDefinitionDto;
@@ -16,6 +18,7 @@ import org.eclipse.edc.connector.controlplane.test.system.utils.client.api.model
 import org.eclipse.edc.connector.controlplane.test.system.utils.client.api.model.WithContext;
 import org.eclipse.edc.connector.controlplane.transfer.spi.types.TransferProcessStates;
 
+import java.io.StringReader;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -26,6 +29,8 @@ import static jakarta.json.Json.createObjectBuilder;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.eclipse.edc.connector.controlplane.contract.spi.types.negotiation.ContractNegotiationStates.FINALIZED;
 import static org.eclipse.edc.connector.controlplane.test.system.utils.Participants.DEFAULT_PROFILE_ID;
+import static org.eclipse.edc.spi.constants.CoreConstants.EDC_CONNECTOR_MANAGEMENT_CONTEXT_V2;
+import static org.eclipse.edc.spi.constants.CoreConstants.EDC_NAMESPACE;
 
 /**
  * A vanilla EDC control plane, through its Management API v5.
@@ -44,19 +49,46 @@ record VanillaConnector(VanillaControlPlane controlPlane) implements Connector {
 
     /**
      * The source data address is the asset {@code dataplaneMetadata}, that the control plane passes to its data plane.
+     * The contract policy is sent as JSON, as the upstream DTOs hold only string right operands.
      */
     @Override
     public String createOffer(Map<String, Object> dataAddressProperties, List<Constraint> contractConstraints) {
-        var asset = new AssetDto(UUID.randomUUID().toString(), Map.of(), Map.of(), Map.of(
+        var client = controlPlane.client();
+        var context = controlPlane.getParticipantContextId();
+        var assetId = client.assets().createAsset(context, new AssetDto(UUID.randomUUID().toString(), Map.of(), Map.of(), Map.of(
                 "@type", "DataplaneMetadata",
                 "properties", dataAddressProperties
-        ));
-        var accessPolicy = new PolicyDefinitionDto(new PolicyDto(List.of(new PermissionDto())));
-        var constraints = contractConstraints.stream()
-                .map(it -> new AtomicConstraintDto(it.leftOperand(), it.operator(), it.rightOperand()))
-                .toList();
-        var contractPolicy = new PolicyDefinitionDto(new PolicyDto(List.of(new PermissionDto("use", constraints))));
-        return controlPlane.client().setupResources(controlPlane.getParticipantContextId(), asset, accessPolicy, contractPolicy);
+        )));
+        var accessPolicyId = client.policies().createPolicyDefinition(context, new PolicyDefinitionDto(new PolicyDto(List.of(new PermissionDto()))));
+        var contractPolicyId = createPolicyDefinition(contractConstraints);
+        var selector = List.of(new CriterionDto(EDC_NAMESPACE + "id", "=", assetId));
+        client.contractDefinitions().createContractDefinition(context, new ContractDefinitionDto(accessPolicyId, contractPolicyId, selector));
+        return assetId;
+    }
+
+    private String createPolicyDefinition(List<Constraint> constraints) {
+        var permission = createObjectBuilder().add("action", "use");
+        if (!constraints.isEmpty()) {
+            var constraintsJson = createArrayBuilder();
+            constraints.forEach(it -> constraintsJson.add(it.toJson("AtomicConstraint")));
+            permission.add("constraint", constraintsJson);
+        }
+        var policyDefinition = createObjectBuilder()
+                .add("@context", createArrayBuilder().add(EDC_CONNECTOR_MANAGEMENT_CONTEXT_V2).add(MDS_POLICY_CONTEXT))
+                .add("@type", "PolicyDefinition")
+                .add("policy", createObjectBuilder()
+                        .add("@type", "Set")
+                        .add("permission", createArrayBuilder().add(permission)))
+                .build();
+        var context = controlPlane.getParticipantContextId();
+        return controlPlane.client().baseManagementRequest(context)
+                .contentType(JSON)
+                .body(policyDefinition.toString())
+                .post("/v5/participants/{participantContextId}/policydefinitions", context)
+                .then()
+                .log().ifValidationFails()
+                .statusCode(200)
+                .extract().jsonPath().getString("@id");
     }
 
     @Override
@@ -73,18 +105,42 @@ record VanillaConnector(VanillaControlPlane controlPlane) implements Connector {
                 .extract().body().asString();
     }
 
+    /**
+     * Requests the first offer of the dataset as JSON, as the upstream DTOs hold only string right operands: the
+     * Management API v5 validates the compacted request, so the offer names its assigner and target.
+     */
     @Override
     public String initiateNegotiation(Connector provider, String assetId) {
-        var client = controlPlane.client();
         var context = controlPlane.getParticipantContextId();
         var providerAddress = provider.counterParty().getProtocolUrl();
         var providerId = provider.counterParty().getId();
 
-        var dataset = client.fetchDataset(context, DEFAULT_PROFILE_ID, assetId, providerAddress, providerId);
-        assertThat(dataset.offers()).isNotEmpty();
+        var dataset = Json.createReader(new StringReader(getDataset(provider, assetId))).readObject();
+        var offers = dataset.get("hasPolicy");
+        var offer = offers instanceof JsonArray array ? array.getJsonObject(0) : offers.asJsonObject();
+        var policy = createObjectBuilder()
+                .add("@id", offer.getString("@id"))
+                .add("@type", "Offer")
+                .add("assigner", providerId)
+                .add("target", assetId)
+                .add("permission", offer.get("permission"));
+        var request = createObjectBuilder()
+                .add("@context", createArrayBuilder().add(EDC_CONNECTOR_MANAGEMENT_CONTEXT_V2))
+                .add("@type", "ContractRequest")
+                .add("profile", DEFAULT_PROFILE_ID)
+                .add("counterPartyAddress", providerAddress)
+                .add("counterPartyId", providerId)
+                .add("policy", policy)
+                .build();
 
-        return client.initContractNegotiation(context, DEFAULT_PROFILE_ID, assetId,
-                dataset.offers().getFirst(), providerAddress, providerId);
+        return controlPlane.client().baseManagementRequest(context)
+                .contentType(JSON)
+                .body(request.toString())
+                .post("/v5/participants/{participantContextId}/contractnegotiations", context)
+                .then()
+                .log().ifValidationFails()
+                .statusCode(200)
+                .extract().jsonPath().getString("@id");
     }
 
     @Override

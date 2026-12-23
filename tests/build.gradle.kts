@@ -50,6 +50,10 @@ tasks.test {
 }
 
 tasks.named("slowTests") {
+    // the CEL expressions that the vanilla control plane registers
+    inputs.file(rootProject.file("docs/deployment/mds_cel_expressions.md"))
+    // the MDS policy context that the vanilla control plane caches
+    inputs.file(rootProject.file("extensions/management-jsonld-context/src/main/resources/document/mds-policy-context-2026-1.jsonld"))
     // the distributions the docker images are built from
     listOf("connector-inmemory", "connector-inmemory-dcp", "connector-vault-postgresql", "connector-vault-postgresql-dcp", "data-plane-standalone", "wallet")
         .forEach { dependsOn(":launchers:$it:distTar") }

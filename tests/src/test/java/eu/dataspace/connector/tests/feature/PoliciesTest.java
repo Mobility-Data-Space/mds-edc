@@ -6,7 +6,6 @@ import org.eclipse.edc.connector.controlplane.contract.spi.policy.ApprovalContra
 import org.eclipse.edc.connector.controlplane.contract.spi.policy.ContractNegotiationPolicyContext;
 import org.eclipse.edc.connector.controlplane.contract.spi.policy.TransferProcessPolicyContext;
 import org.eclipse.edc.connector.controlplane.services.spi.policydefinition.PolicyDefinitionService;
-import jakarta.json.Json;
 import org.eclipse.edc.iam.verifiablecredentials.spi.model.CredentialSubject;
 import org.eclipse.edc.iam.verifiablecredentials.spi.model.Issuer;
 import org.eclipse.edc.iam.verifiablecredentials.spi.model.VerifiableCredential;
@@ -14,7 +13,6 @@ import org.eclipse.edc.junit.extensions.EmbeddedRuntime;
 import org.eclipse.edc.junit.extensions.RuntimeExtension;
 import org.eclipse.edc.junit.extensions.RuntimePerClassExtension;
 import org.eclipse.edc.participant.spi.ParticipantAgent;
-import org.eclipse.edc.participant.spi.ParticipantAgentPolicyContext;
 import org.eclipse.edc.policy.engine.spi.PolicyContext;
 import org.eclipse.edc.policy.engine.spi.PolicyEngine;
 import org.eclipse.edc.policy.model.Action;
@@ -31,6 +29,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.ArgumentsProvider;
 import org.junit.jupiter.params.provider.ArgumentsSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -39,7 +38,6 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
-import static io.restassured.http.ContentType.JSON;
 import static java.util.Collections.emptyMap;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.eclipse.edc.jsonld.spi.PropertyAndTypeNames.ODRL_USE_ACTION_ATTRIBUTE;
@@ -112,21 +110,13 @@ public class PoliciesTest {
     }
 
     @ParameterizedTest
-    @ArgumentsSource(ParticipantAgentPolicyContexts.class)
-    void legacyPolicyEvaluationTime_shouldEvaluatePolicy(ParticipantAgentPolicyContext policyContext) {
+    @ArgumentsSource(ParticipantAgentContexts.class)
+    void legacyPolicyEvaluationTime_shouldEvaluatePolicy(Function<ParticipantAgent, PolicyContext> contextProvider) {
         var policyEngine = RUNTIME_EXTENSION.getService(PolicyEngine.class);
+        var policyContext = contextProvider.apply(new ParticipantAgent("any", emptyMap(), emptyMap()));
 
         assertThat(policyEngine.evaluate(evaluationTimePolicy(EDC_NAMESPACE + "POLICY_EVALUATION_TIME", OffsetDateTime.now().minusDays(1).toString()), policyContext)).isFailed();
         assertThat(policyEngine.evaluate(evaluationTimePolicy(EDC_NAMESPACE + "POLICY_EVALUATION_TIME", OffsetDateTime.now().plusDays(1).toString()), policyContext)).isSucceeded();
-    }
-
-    @ParameterizedTest
-    @ArgumentsSource(ParticipantAgentPolicyContexts.class)
-    void evaluationTime_shouldEvaluatePolicy(ParticipantAgentPolicyContext policyContext) {
-        var policyEngine = RUNTIME_EXTENSION.getService(PolicyEngine.class);
-
-        assertThat(policyEngine.evaluate(evaluationTimePolicy(MDS_EVALUATION_TIME, Instant.now().minusSeconds(86400).toString()), policyContext)).isFailed();
-        assertThat(policyEngine.evaluate(evaluationTimePolicy(MDS_EVALUATION_TIME, Instant.now().plusSeconds(86400).toString()), policyContext)).isSucceeded();
     }
 
     @Test
@@ -137,209 +127,19 @@ public class PoliciesTest {
         assertThat(policyEngine.validate(evaluationTimePolicy(MDS_EVALUATION_TIME, "not-an-instant"))).isFailed();
     }
 
-    @Test
-    void evaluationTime_shouldExpandLeftOperandWithMdsPolicyContext() {
-        var policyDefinition = Json.createObjectBuilder()
-                .add("@context", Json.createArrayBuilder()
-                        .add("https://w3id.org/edc/connector/management/v2")
-                        .add("https://w3id.org/mobility-dataspace/connector/management/v1")
-                        .add("https://w3id.org/mobility-dataspace/2026/1/policy/context.jsonld"))
-                .add("@type", "PolicyDefinition")
-                .add("@id", "mds-evaluation-time")
-                .add("policy", Json.createObjectBuilder()
-                        .add("@type", "Set")
-                        .add("permission", Json.createArrayBuilder().add(Json.createObjectBuilder()
-                                .add("action", "use")
-                                .add("constraint", Json.createArrayBuilder().add(Json.createObjectBuilder()
-                                        .add("leftOperand", "EvaluationTime")
-                                        .add("operator", "lt")
-                                        .add("rightOperand", "2999-01-01T00:00:00Z"))))))
-                .build();
-
-        RUNTIME.baseManagementRequest()
-                .contentType(JSON)
-                .body(policyDefinition.toString())
-                .post("/policydefinitions")
-                .then()
-                .log().ifValidationFails()
-                .statusCode(200);
-
-        var stored = RUNTIME_EXTENSION.getService(PolicyDefinitionService.class).findById(RUNTIME.getId(), "mds-evaluation-time");
-        assertThat(stored).isNotNull();
-        var constraint = (AtomicConstraint) stored.getPolicy().getPermissions().get(0).getConstraints().get(0);
-        assertThat(constraint.getLeftExpression()).isEqualTo(new LiteralExpression(MDS_EVALUATION_TIME));
-
+    /**
+     * Each MDS constraint function is bound to every scope where a participant agent is evaluated. How each operator
+     * of the constraints evaluates on a contract request, against MDS and vanilla EDC, is covered by {@link PolicyConstraintsTest}.
+     */
+    @ParameterizedTest(name = "{0} in {1}")
+    @MethodSource("mdsConstraintsInScopes")
+    void mdsConstraint_shouldBeEvaluatedInScope(String constraint, String scope, Function<ParticipantAgent, PolicyContext> contextProvider,
+                                                Policy policy, ParticipantAgent agent, boolean satisfied) {
         var policyEngine = RUNTIME_EXTENSION.getService(PolicyEngine.class);
-        var agent = new ParticipantAgent("did:web:consumer", emptyMap(), emptyMap());
-        assertThat(policyEngine.evaluate(stored.getPolicy(), new CatalogPolicyContext(agent))).isSucceeded();
-    }
 
-    @ParameterizedTest
-    @ArgumentsSource(ParticipantAgentContexts.class)
-    void membership_shouldEvaluatePolicy(Function<ParticipantAgent, PolicyContext> contextProvider) {
-        var policyEngine = RUNTIME_EXTENSION.getService(PolicyEngine.class);
-        var policy = membershipPolicy();
-        var membershipCredential = VerifiableCredential.Builder.newInstance()
-                .contexts(List.of("https://www.w3.org/ns/credentials/v2", "https://w3id.org/mobility-dataspace/2026/1/credentials/context.jsonld"))
-                .types(List.of("VerifiableCredential", "MembershipCredential"))
-                .issuer(new Issuer("did:web:issuer"))
-                .issuanceDate(Instant.now())
-                .credentialSubject(CredentialSubject.Builder.newInstance().id("did:web:consumer").claim("holderIdentifier", "consumer").build())
-                .build();
-        var member = new ParticipantAgent("did:web:consumer", Map.of("vc", List.of(membershipCredential)), emptyMap());
-        var nonMember = new ParticipantAgent("did:web:consumer", emptyMap(), emptyMap());
+        var evaluated = policyEngine.evaluate(policy, contextProvider.apply(agent));
 
-        assertThat(policyEngine.evaluate(policy, contextProvider.apply(member))).isSucceeded();
-        assertThat(policyEngine.evaluate(policy, contextProvider.apply(nonMember))).isFailed();
-    }
-
-    @Test
-    void membership_shouldExpandLeftOperandWithMdsPolicyContext() {
-        var policyDefinition = Json.createObjectBuilder()
-                .add("@context", Json.createArrayBuilder()
-                        .add("https://w3id.org/edc/connector/management/v2")
-                        .add("https://w3id.org/mobility-dataspace/connector/management/v1")
-                        .add("https://w3id.org/mobility-dataspace/2026/1/policy/context.jsonld"))
-                .add("@type", "PolicyDefinition")
-                .add("@id", "mds-members-only")
-                .add("policy", Json.createObjectBuilder()
-                        .add("@type", "Set")
-                        .add("permission", Json.createArrayBuilder().add(Json.createObjectBuilder()
-                                .add("action", "use")
-                                .add("constraint", Json.createArrayBuilder().add(Json.createObjectBuilder()
-                                        .add("leftOperand", "Membership")
-                                        .add("operator", "eq")
-                                        .add("rightOperand", "active"))))))
-                .build();
-
-        RUNTIME.baseManagementRequest()
-                .contentType(JSON)
-                .body(policyDefinition.toString())
-                .post("/policydefinitions")
-                .then()
-                .log().ifValidationFails()
-                .statusCode(200);
-
-        var stored = RUNTIME_EXTENSION.getService(PolicyDefinitionService.class).findById(RUNTIME.getId(), "mds-members-only");
-        assertThat(stored).isNotNull();
-        var constraint = (AtomicConstraint) stored.getPolicy().getPermissions().get(0).getConstraints().get(0);
-        assertThat(constraint.getLeftExpression()).isEqualTo(new LiteralExpression(MDS_MEMBERSHIP));
-    }
-
-    @ParameterizedTest
-    @ArgumentsSource(ParticipantAgentContexts.class)
-    void participantId_shouldEvaluatePolicy(Function<ParticipantAgent, PolicyContext> contextProvider) {
-        var policyEngine = RUNTIME_EXTENSION.getService(PolicyEngine.class);
-        var policy = Policy.Builder.newInstance()
-                .permission(Permission.Builder.newInstance()
-                        .action(Action.Builder.newInstance().type(ODRL_USE_ACTION_ATTRIBUTE).build())
-                        .constraint(AtomicConstraint.Builder.newInstance()
-                                .leftExpression(new LiteralExpression(MDS_PARTICIPANT_ID))
-                                .operator(Operator.EQ)
-                                .rightExpression(new LiteralExpression("did:web:consumer"))
-                                .build())
-                        .build()
-                )
-                .build();
-
-        assertThat(policyEngine.evaluate(policy, contextProvider.apply(member("did:web:consumer")))).isSucceeded();
-        assertThat(policyEngine.evaluate(policy, contextProvider.apply(member("did:web:another")))).isFailed();
-        assertThat(policyEngine.evaluate(policy, contextProvider.apply(new ParticipantAgent("did:web:consumer", emptyMap(), emptyMap())))).isFailed();
-    }
-
-    @Test
-    void participantId_shouldEvaluatePolicyCreatedWithListRightOperand() {
-        var policyDefinition = Json.createObjectBuilder()
-                .add("@context", Json.createArrayBuilder()
-                        .add("https://w3id.org/edc/connector/management/v2")
-                        .add("https://w3id.org/mobility-dataspace/connector/management/v1")
-                        .add("https://w3id.org/mobility-dataspace/2026/1/policy/context.jsonld"))
-                .add("@type", "PolicyDefinition")
-                .add("@id", "mds-participant-ids")
-                .add("policy", Json.createObjectBuilder()
-                        .add("@type", "Set")
-                        .add("permission", Json.createArrayBuilder().add(Json.createObjectBuilder()
-                                .add("action", "use")
-                                .add("constraint", Json.createArrayBuilder().add(Json.createObjectBuilder()
-                                        .add("leftOperand", "ParticipantId")
-                                        .add("operator", "isAnyOf")
-                                        .add("rightOperand", Json.createArrayBuilder().add("did:web:consumer").add("did:web:operator")))))))
-                .build();
-
-        RUNTIME.baseManagementRequest()
-                .contentType(JSON)
-                .body(policyDefinition.toString())
-                .post("/policydefinitions")
-                .then()
-                .log().ifValidationFails()
-                .statusCode(200);
-
-        var stored = RUNTIME_EXTENSION.getService(PolicyDefinitionService.class).findById(RUNTIME.getId(), "mds-participant-ids");
-        assertThat(stored).isNotNull();
-        var constraint = (AtomicConstraint) stored.getPolicy().getPermissions().get(0).getConstraints().get(0);
-        assertThat(constraint.getLeftExpression()).isEqualTo(new LiteralExpression(MDS_PARTICIPANT_ID));
-
-        var policyEngine = RUNTIME_EXTENSION.getService(PolicyEngine.class);
-        assertThat(policyEngine.evaluate(stored.getPolicy(), new CatalogPolicyContext(member("did:web:operator")))).isSucceeded();
-        assertThat(policyEngine.evaluate(stored.getPolicy(), new CatalogPolicyContext(member("did:web:another")))).isFailed();
-    }
-
-    @ParameterizedTest
-    @ArgumentsSource(ParticipantAgentContexts.class)
-    void group_shouldEvaluatePolicy(Function<ParticipantAgent, PolicyContext> contextProvider) {
-        var policyEngine = RUNTIME_EXTENSION.getService(PolicyEngine.class);
-        var policy = Policy.Builder.newInstance()
-                .permission(Permission.Builder.newInstance()
-                        .action(Action.Builder.newInstance().type(ODRL_USE_ACTION_ATTRIBUTE).build())
-                        .constraint(AtomicConstraint.Builder.newInstance()
-                                .leftExpression(new LiteralExpression(MDS_GROUP))
-                                .operator(Operator.EQ)
-                                .rightExpression(new LiteralExpression("parking-operators"))
-                                .build())
-                        .build()
-                )
-                .build();
-
-        assertThat(policyEngine.evaluate(policy, contextProvider.apply(groupMember("public-transport,parking-operators")))).isSucceeded();
-        assertThat(policyEngine.evaluate(policy, contextProvider.apply(groupMember("public-transport")))).isFailed();
-        assertThat(policyEngine.evaluate(policy, contextProvider.apply(member("did:web:consumer")))).isFailed();
-    }
-
-    @Test
-    void group_shouldEvaluatePolicyCreatedWithListRightOperand() {
-        var policyDefinition = Json.createObjectBuilder()
-                .add("@context", Json.createArrayBuilder()
-                        .add("https://w3id.org/edc/connector/management/v2")
-                        .add("https://w3id.org/mobility-dataspace/connector/management/v1")
-                        .add("https://w3id.org/mobility-dataspace/2026/1/policy/context.jsonld"))
-                .add("@type", "PolicyDefinition")
-                .add("@id", "mds-groups")
-                .add("policy", Json.createObjectBuilder()
-                        .add("@type", "Set")
-                        .add("permission", Json.createArrayBuilder().add(Json.createObjectBuilder()
-                                .add("action", "use")
-                                .add("constraint", Json.createArrayBuilder().add(Json.createObjectBuilder()
-                                        .add("leftOperand", "Group")
-                                        .add("operator", "isAllOf")
-                                        .add("rightOperand", Json.createArrayBuilder().add("parking-operators").add("transit-authorities")))))))
-                .build();
-
-        RUNTIME.baseManagementRequest()
-                .contentType(JSON)
-                .body(policyDefinition.toString())
-                .post("/policydefinitions")
-                .then()
-                .log().ifValidationFails()
-                .statusCode(200);
-
-        var stored = RUNTIME_EXTENSION.getService(PolicyDefinitionService.class).findById(RUNTIME.getId(), "mds-groups");
-        assertThat(stored).isNotNull();
-        var constraint = (AtomicConstraint) stored.getPolicy().getPermissions().get(0).getConstraints().get(0);
-        assertThat(constraint.getLeftExpression()).isEqualTo(new LiteralExpression(MDS_GROUP));
-
-        var policyEngine = RUNTIME_EXTENSION.getService(PolicyEngine.class);
-        assertThat(policyEngine.evaluate(stored.getPolicy(), new CatalogPolicyContext(groupMember("transit-authorities,parking-operators")))).isSucceeded();
-        assertThat(policyEngine.evaluate(stored.getPolicy(), new CatalogPolicyContext(groupMember("parking-operators")))).isFailed();
+        assertThat(evaluated.succeeded()).isEqualTo(satisfied);
     }
 
     @Test
@@ -368,27 +168,49 @@ public class PoliciesTest {
         assertThat(policyEngine.validate(manualApprovalPolicy("false"))).isFailed();
     }
 
-    private Policy manualApprovalPolicy(String rightOperand) {
-        return Policy.Builder.newInstance()
-                .permission(Permission.Builder.newInstance()
-                        .action(Action.Builder.newInstance().type(ODRL_USE_ACTION_ATTRIBUTE).build())
-                        .constraint(AtomicConstraint.Builder.newInstance()
-                                .leftExpression(new LiteralExpression(MDS_MANUAL_APPROVAL))
-                                .operator(Operator.EQ)
-                                .rightExpression(new LiteralExpression(rightOperand))
-                                .build())
-                        .build()
-                )
-                .build();
+    private static Stream<Arguments> mdsConstraintsInScopes() {
+        var tomorrow = Instant.now().plusSeconds(86400).toString();
+        var yesterday = Instant.now().minusSeconds(86400).toString();
+        var nonMember = new ParticipantAgent("did:web:consumer", emptyMap(), emptyMap());
+        var constraints = Stream.of(
+                arguments("Membership satisfied", constraintPolicy(MDS_MEMBERSHIP, Operator.EQ, "active"), member("did:web:consumer"), true),
+                arguments("Membership not satisfied", constraintPolicy(MDS_MEMBERSHIP, Operator.EQ, "active"), nonMember, false),
+                arguments("ParticipantId satisfied", constraintPolicy(MDS_PARTICIPANT_ID, Operator.EQ, "did:web:consumer"), member("did:web:consumer"), true),
+                arguments("ParticipantId not satisfied", constraintPolicy(MDS_PARTICIPANT_ID, Operator.EQ, "did:web:consumer"), member("did:web:another"), false),
+                arguments("Group satisfied", constraintPolicy(MDS_GROUP, Operator.EQ, "parking-operators"), groupMember("public-transport,parking-operators"), true),
+                arguments("Group not satisfied", constraintPolicy(MDS_GROUP, Operator.EQ, "parking-operators"), member("did:web:consumer"), false),
+                arguments("EvaluationTime satisfied", evaluationTimePolicy(MDS_EVALUATION_TIME, tomorrow), nonMember, true),
+                arguments("EvaluationTime not satisfied", evaluationTimePolicy(MDS_EVALUATION_TIME, yesterday), nonMember, false)
+        ).toList();
+
+        return constraints.stream().flatMap(constraint -> scopes().map(scope -> {
+            var values = constraint.get();
+            return arguments(values[0], scope.get()[0], scope.get()[1], values[1], values[2], values[3]);
+        }));
     }
 
-    private Policy evaluationTimePolicy(String leftOperand, String rightOperand) {
+    private static Stream<Arguments> scopes() {
+        Function<ParticipantAgent, PolicyContext> catalog = CatalogPolicyContext::new;
+        Function<ParticipantAgent, PolicyContext> contractNegotiation = ContractNegotiationPolicyContext::new;
+        Function<ParticipantAgent, PolicyContext> transferProcess = agent -> new TransferProcessPolicyContext(agent, null, Instant.now());
+        return Stream.of(arguments("catalog", catalog), arguments("contract negotiation", contractNegotiation), arguments("transfer process", transferProcess));
+    }
+
+    private static Policy manualApprovalPolicy(String rightOperand) {
+        return constraintPolicy(MDS_MANUAL_APPROVAL, Operator.EQ, rightOperand);
+    }
+
+    private static Policy evaluationTimePolicy(String leftOperand, String rightOperand) {
+        return constraintPolicy(leftOperand, Operator.LT, rightOperand);
+    }
+
+    private static Policy constraintPolicy(String leftOperand, Operator operator, String rightOperand) {
         return Policy.Builder.newInstance()
                 .permission(Permission.Builder.newInstance()
                         .action(Action.Builder.newInstance().type(ODRL_USE_ACTION_ATTRIBUTE).build())
                         .constraint(AtomicConstraint.Builder.newInstance()
                                 .leftExpression(new LiteralExpression(leftOperand))
-                                .operator(Operator.LT)
+                                .operator(operator)
                                 .rightExpression(new LiteralExpression(rightOperand))
                                 .build())
                         .build()
@@ -396,7 +218,7 @@ public class PoliciesTest {
                 .build();
     }
 
-    private ParticipantAgent groupMember(String groups) {
+    private static ParticipantAgent groupMember(String groups) {
         var groupMembershipCredential = VerifiableCredential.Builder.newInstance()
                 .contexts(List.of("https://www.w3.org/ns/credentials/v2", "https://w3id.org/mobility-dataspace/2026/1/credentials/context.jsonld"))
                 .types(List.of("VerifiableCredential", "GroupMembershipCredential"))
@@ -407,7 +229,7 @@ public class PoliciesTest {
         return new ParticipantAgent("did:web:consumer", Map.of("vc", List.of(groupMembershipCredential)), emptyMap());
     }
 
-    private ParticipantAgent member(String did) {
+    private static ParticipantAgent member(String did) {
         var membershipCredential = VerifiableCredential.Builder.newInstance()
                 .contexts(List.of("https://www.w3.org/ns/credentials/v2", "https://w3id.org/mobility-dataspace/2026/1/credentials/context.jsonld"))
                 .types(List.of("VerifiableCredential", "MembershipCredential"))
@@ -418,28 +240,11 @@ public class PoliciesTest {
         return new ParticipantAgent(did, Map.of("vc", List.of(membershipCredential)), emptyMap());
     }
 
-    private Policy membershipPolicy() {
-        return Policy.Builder.newInstance()
-                .permission(Permission.Builder.newInstance()
-                        .action(Action.Builder.newInstance().type(ODRL_USE_ACTION_ATTRIBUTE).build())
-                        .constraint(AtomicConstraint.Builder.newInstance()
-                                .leftExpression(new LiteralExpression(MDS_MEMBERSHIP))
-                                .operator(Operator.EQ)
-                                .rightExpression(new LiteralExpression("active"))
-                                .build())
-                        .build()
-                )
-                .build();
-    }
-
     private static class ParticipantAgentContexts implements ArgumentsProvider {
 
         @Override
         public Stream<? extends Arguments> provideArguments(ExtensionContext context) {
-            Function<ParticipantAgent, CatalogPolicyContext> catalog = CatalogPolicyContext::new;
-            Function<ParticipantAgent, ContractNegotiationPolicyContext> contractNegotiation = ContractNegotiationPolicyContext::new;
-            Function<ParticipantAgent, TransferProcessPolicyContext> transferProcess = agent -> new TransferProcessPolicyContext(agent, null, Instant.now());
-            return Stream.of(arguments(catalog), arguments(contractNegotiation), arguments(transferProcess));
+            return scopes().map(scope -> arguments(scope.get()[1]));
         }
     }
 
@@ -450,19 +255,6 @@ public class PoliciesTest {
             Function<ParticipantAgent, CatalogPolicyContext> catalog = CatalogPolicyContext::new;
             Function<ParticipantAgent, ContractNegotiationPolicyContext> contractNegotiation = ContractNegotiationPolicyContext::new;
             return Stream.of(arguments(catalog), arguments(contractNegotiation));
-        }
-    }
-
-    private static class ParticipantAgentPolicyContexts implements ArgumentsProvider {
-
-        @Override
-        public Stream<? extends Arguments> provideArguments(ExtensionContext context) {
-            var participantAgent = new ParticipantAgent("any", emptyMap(), emptyMap());
-            return Stream.of(
-                    arguments(new CatalogPolicyContext(participantAgent)),
-                    arguments(new ContractNegotiationPolicyContext(participantAgent)),
-                    arguments(new TransferProcessPolicyContext(participantAgent, null, Instant.now()))
-            );
         }
     }
 }

@@ -26,6 +26,7 @@ import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -38,6 +39,11 @@ import static org.eclipse.edc.util.io.Ports.getFreePort;
 
 public class IssuerExtension implements BeforeAllCallback, AfterAllCallback {
 
+    /**
+     * The MDS credentials context: it maps the credential types to their MDS IRIs, so that the MDS policy constraints
+     * recognize them.
+     */
+    public static final String MDS_CREDENTIALS_CONTEXT = "https://w3id.org/mobility-dataspace/2026/1/credentials/context.jsonld";
     private static final String SUPER_USER = "super-user";
     private static final String SUPER_USER_API_KEY = Base64.getEncoder().encodeToString(SUPER_USER.getBytes()) + "." + UUID.randomUUID();
 
@@ -106,6 +112,25 @@ public class IssuerExtension implements BeforeAllCallback, AfterAllCallback {
     }
 
     public void registerHolder(String holderDid, String name) {
+        registerHolder(holderDid, name, Map.of());
+    }
+
+    /**
+     * Registers a holder that belongs to the MDS groups, the claim of its GroupMembershipCredential.
+     *
+     * @param groups the comma-separated groups
+     */
+    public void registerHolder(String holderDid, String name, String groups) {
+        registerHolder(holderDid, name, Map.of("groups", groups));
+    }
+
+    private void registerHolder(String holderDid, String name, Map<String, Object> additionalProperties) {
+        var properties = new HashMap<String, Object>(Map.of(
+                "participantName", name,
+                "membershipType", "standard member",
+                "membershipStartDate", Instant.now().getEpochSecond()
+        ));
+        properties.putAll(additionalProperties);
         given()
                 .baseUri(issueradminEndpoint.get().toString())
                 .header("x-api-key", issuerParticipantApiKey)
@@ -114,11 +139,7 @@ public class IssuerExtension implements BeforeAllCallback, AfterAllCallback {
                         "holderId", holderDid,
                         "did", holderDid,
                         "name", name,
-                        "properties", Map.of(
-                                "participantName", name,
-                                "membershipType", "standard member",
-                                "membershipStartDate", Instant.now().getEpochSecond()
-                        )
+                        "properties", properties
                 ))
                 .post("/v1/participants/{participantContextId}/holders", participantContextId)
                 .then()
@@ -126,6 +147,10 @@ public class IssuerExtension implements BeforeAllCallback, AfterAllCallback {
                 .statusCode(201);
     }
 
+    /**
+     * Registers the holder attestation and the MDS credential definitions: the MembershipCredential and the
+     * GroupMembershipCredential, whose groups are the {@code groups} holder property.
+     */
     public void registerAttestationAndCredentialDefinition() {
         given()
                 .baseUri(issueradminEndpoint.get().toString())
@@ -159,6 +184,33 @@ public class IssuerExtension implements BeforeAllCallback, AfterAllCallback {
                                         entry("required", "true")
                                 )
                         )),
+                        entry("additionalContext", List.of(MDS_CREDENTIALS_CONTEXT)),
+                        entry("format", "VC2_0_JOSE")
+                ))
+                .post("/v1/participants/{participantContextId}/credentialdefinitions", participantContextId)
+                .then()
+                .log().ifValidationFails()
+                .statusCode(201);
+
+        given()
+                .baseUri(issueradminEndpoint.get().toString())
+                .header("x-api-key", issuerParticipantApiKey)
+                .contentType(ContentType.JSON)
+                .body(Map.ofEntries(
+                        entry("id", "groupMembershipCredential-id"),
+                        entry("jsonSchema", "{}"),
+                        entry("jsonSchemaUrl", "https://example.com/schema"),
+                        entry("credentialType", "GroupMembershipCredential"),
+                        entry("attestations", List.of("attestation-id")),
+                        entry("validity", Duration.ofDays(365).toSeconds()),
+                        entry("mappings", List.of(
+                                Map.ofEntries(
+                                        entry("input", "groups"),
+                                        entry("output", "credentialSubject.groups"),
+                                        entry("required", "true")
+                                )
+                        )),
+                        entry("additionalContext", List.of(MDS_CREDENTIALS_CONTEXT)),
                         entry("format", "VC2_0_JOSE")
                 ))
                 .post("/v1/participants/{participantContextId}/credentialdefinitions", participantContextId)

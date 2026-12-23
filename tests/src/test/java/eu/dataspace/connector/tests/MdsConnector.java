@@ -16,8 +16,6 @@ import static jakarta.json.Json.createObjectBuilder;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.eclipse.edc.connector.controlplane.contract.spi.types.negotiation.ContractNegotiationStates.FINALIZED;
-import static org.eclipse.edc.connector.controlplane.test.system.utils.PolicyFixtures.atomicConstraint;
-import static org.eclipse.edc.connector.controlplane.test.system.utils.PolicyFixtures.policy;
 import static org.eclipse.edc.jsonld.spi.JsonLdKeywords.ID;
 
 /**
@@ -41,11 +39,30 @@ record MdsConnector(MdsParticipant participant) implements Connector {
         participant.createAsset(assetId, Map.of(), dataAddressProperties);
         var accessPolicyId = participant.createPolicyDefinition(policy(List.of(createObjectBuilder().add("action", "use").build())));
         var constraints = createArrayBuilder();
-        contractConstraints.forEach(it -> constraints.add(atomicConstraint(it.leftOperand(), it.operator(), it.rightOperand())));
+        contractConstraints.forEach(it -> constraints.add(it.toJson("Constraint")));
         var contractPolicyId = contractConstraints.isEmpty() ? accessPolicyId : participant.createPolicyDefinition(
-                policy(List.of(createObjectBuilder().add("action", "use").add("constraint", constraints).build())));
+                policy(List.of(createObjectBuilder().add("action", "use").add("constraint", constraints).build()), MDS_POLICY_CONTEXT));
         participant.createContractDefinition(assetId, UUID.randomUUID().toString(), accessPolicyId, contractPolicyId);
         return assetId;
+    }
+
+    /**
+     * An ODRL set of the permissions, in the terms of the management context: the ODRL context bundled in EDC 1.0.0
+     * ({@code http://www.w3.org/ns/odrl.jsonld}) maps the {@code neq} operator to {@code odrl:neg}.
+     */
+    private static JsonObject policy(List<JsonObject> permissions) {
+        return createObjectBuilder()
+                .add("@type", "Set")
+                .add("permission", createArrayBuilder(permissions))
+                .build();
+    }
+
+    private static JsonObject policy(List<JsonObject> permissions, String context) {
+        return createObjectBuilder()
+                .add("@context", context)
+                .add("@type", "Set")
+                .add("permission", createArrayBuilder(permissions))
+                .build();
     }
 
     @Override
