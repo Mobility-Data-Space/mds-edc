@@ -215,9 +215,21 @@ public class MdsDataPlane implements BeforeAllCallback, AfterAllCallback {
     }
 
     /**
-     * The MDS control plane management API, that the observer calls: a vanilla control plane has no observer.
+     * The control plane management API, that the observer calls: the v5 one of a vanilla control plane, on its
+     * participant context, with the tokens exchanged with the mock authorization server as jwtlet would, the v4 one of
+     * an MDS control plane, with its API key.
      */
     private Config controlPlaneManagementConfiguration() {
+        if (controlPlane instanceof VanillaControlPlane vanillaControlPlane) {
+            var participantContextId = vanillaControlPlane.getParticipantContextId();
+            return ConfigFactory.fromMap(Map.of(
+                    "edc.dataplane.controlplane.management.url", vanillaControlPlane.getManagementEndpoint().toString(),
+                    "edc.dataplane.controlplane.participant.context.id", participantContextId,
+                    "edc.dataplane.controlplane.management.tokenexchange.url", authorizationServer.tokenUrl(),
+                    "edc.dataplane.controlplane.management.tokenexchange.scope", VanillaControlPlane.MANAGEMENT_SCOPE,
+                    "edc.dataplane.controlplane.management.tokenexchange.subjecttokenpath", authorizationServer.workloadCredentialFile(participantContextId).toString()
+            ));
+        }
         if (!(controlPlane instanceof MdsParticipant mdsControlPlane)) {
             return ConfigFactory.empty();
         }

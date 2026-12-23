@@ -262,7 +262,7 @@ public class AzureBlobStorageTransferTest {
 
         @RegisterExtension
         @Order(4)
-        private static final VanillaControlPlane VANILLA = new VanillaControlPlane("vanilla", VAULT_EXTENSION, IDENTITY_HUB, ISSUER.did());
+        private static final VanillaControlPlane VANILLA = new VanillaControlPlane("vanilla", VAULT_EXTENSION, IDENTITY_HUB, ISSUER.did(), AUTHORIZATION_SERVER);
 
         @RegisterExtension
         @Order(5)

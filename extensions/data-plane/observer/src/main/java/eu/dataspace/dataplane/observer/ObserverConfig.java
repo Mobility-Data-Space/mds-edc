@@ -17,7 +17,7 @@ public record ObserverConfig(
                 description = "The dataset ID on which the observe offer will be exposed in the dataspace")
         String datasetId,
         @Setting(key = "profile", required = false,
-                description = "The profile used for the communication."
+                description = "The profile used for the communication: the DSP protocol (e.g. 'dataspace-protocol-http:2025-1'), or the dataspace profile id (e.g. 'http-dsp-profile-2025-1') for a standalone data plane that uses the management API v5."
         )
         String profile,
         @Setting(key = "transfer.profile", required = false,
